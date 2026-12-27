@@ -106,8 +106,8 @@
     let history = null; try { if (uid && st.auth) history = await pages(() => sb.from('history').select('*').order('hid')); } catch { }
     return { format: 'trainingswoche-1', exported: new Date().toISOString(), entries: [...mem.values()].sort((a, b) => a.k < b.k ? -1 : 1).map(({ kind, id, data, deleted, version, changed_at, pending }) => ({ kind, id, data, deleted, version, changed_at, pending })), documents: plan ? { plan: plan.body } : {}, history };
   }
-  const HEAD = ['d', 'sport', 'title', 'status', 'km', 'min', 'm', 'crawl', 'cmin', 'hr', 'hrmax', 'carb', 'gut', 'lift', 'reps', 'fit', 'kg', 'fat', 'feel', 'note'];
-  const NAME = { d: 'Datum', sport: 'Sportart', title: 'Einheit', status: 'Status', km: 'Strecke km', min: 'Dauer min', m: 'Schwimmen m', crawl: 'Kraul am Stück m', cmin: 'Kraulzeit min', hr: 'Puls', hrmax: 'Maximalpuls', carb: 'Kohlenhydrate g', gut: 'Magen', lift: 'Kraftübung', reps: 'Wiederholungen', fit: 'Gefühl', kg: 'kg', fat: 'Körperfett %', feel: 'Wie war es', note: 'Notiz' };
+  const HEAD = ['d', 'sport', 'title', 'status', 'km', 'min', 'm', 'crawl', 'cmin', 'hr', 'hrmax', 'lift', 'reps', 'fit', 'kg', 'fat', 'feel', 'note'];
+  const NAME = { d: 'Datum', sport: 'Sportart', title: 'Einheit', status: 'Status', km: 'Strecke km', min: 'Dauer min', m: 'Schwimmen m', crawl: 'Kraul am Stück m', cmin: 'Kraulzeit min', hr: 'Puls', hrmax: 'Maximalpuls', lift: 'Kraftübung', reps: 'Wiederholungen', fit: 'Gefühl', kg: 'kg', fat: 'Körperfett %', feel: 'Wie war es', note: 'Notiz' };
   const ART = { sessions: 'Einheit', days: 'Tageswert', checks: 'Haken', moves: 'Verschiebung' };
   function csv() {
     // Text, der wie eine Formel anfängt, bekommt einen Apostroph, sonst rechnet Excel damit
