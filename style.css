@@ -55,9 +55,8 @@ section{margin-bottom:40px}
 
 .today{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:14px 20px;background:var(--soft);border-radius:16px;padding:18px 20px;margin-top:22px}
 .today h2{font-size:30px}.today>:nth-child(n+3){grid-column:1/-1}.today p{margin-top:4px}
-.today button:not(.main){background:var(--bg)}
-.today ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.today li{border-left:4px solid var(--c);padding-left:12px}
-.today li span{color:var(--mute)}.today em{display:block;font-style:normal;font-weight:600;color:var(--hot)}
+.today button:not(.main,.mv,.grip){background:var(--bg)}
+.adv{font-weight:600;color:var(--hot);margin:0 0 10px 56px}.today .unit{grid-template-columns:44px minmax(0,1fr)}.today .unit>span{display:none}.lk .in{min-height:40px;padding:4px 16px;margin:6px 0}.lk .in+details{padding-top:10px}
 .today .fig svg{display:block;width:100%;height:auto}.today .acts:empty,#cerr:empty{display:none}#cerr{color:var(--bad);font-weight:600}
 .today form{display:grid;grid-template-columns:minmax(250px,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}
 .today form>label,.today .how{display:grid;gap:4px;font-size:15px;color:var(--mute)}.today form input{background:var(--bg)}
@@ -154,8 +153,8 @@ dialog form{padding:20px;display:grid;gap:14px}
 input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:8px 12px;font-size:16px;color:var(--ink)}
 .acts{display:flex;flex-wrap:wrap;gap:8px}.acts .main{flex:1 1 180px}
 #err{color:var(--bad);font-weight:600}#err:empty{display:none}
-@media(max-width:760px){.today form{grid-template-columns:repeat(2,minmax(0,1fr))}.how,.go{grid-column:1/-1}}
-@media(max-width:600px){nav a{font-size:18px;padding-inline:2px}.meal div{grid-template-columns:minmax(0,1fr)}.meal dt{font-size:14px}.today{grid-template-columns:minmax(0,1fr) 92px;padding:16px;gap:12px}.day{grid-template-columns:46px minmax(0,1fr);gap:0 10px}.unit{grid-template-columns:44px minmax(0,1fr)}.unit svg{display:none}.tab{font-size:14px}.log{font-size:15px}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.nums dd{font-size:38px}}
+@media(max-width:760px){.today form{grid-template-columns:repeat(2,minmax(0,1fr))}.how,.go.wide{grid-column:1/-1}.today form{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.go .main{padding-inline:6px}}
+@media(max-width:600px){nav a{font-size:18px;padding-inline:2px}.meal div{grid-template-columns:minmax(0,1fr)}.meal dt{font-size:14px}.today{grid-template-columns:minmax(0,1fr) 72px;padding:14px 16px;gap:10px;margin-top:16px}.today h2{align-self:center}.day{grid-template-columns:46px minmax(0,1fr);gap:0 10px}.unit{grid-template-columns:44px minmax(0,1fr)}.unit svg{display:none}.tab{font-size:14px}.log{font-size:15px}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.nums dd{font-size:38px}}
 @media(prefers-reduced-motion:no-preference){
   .live .f-l{animation:sw .4s ease-in-out infinite alternate}.live .f-r{animation:sw .4s ease-in-out infinite alternate-reverse}
   .live .f-k{animation:sw .3s ease-in-out infinite alternate}.live .f-k+.f-k{animation-direction:alternate-reverse}
@@ -182,7 +181,7 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 
 /* Verschieben */
 .wk{padding:22px 0 10px}.wk h3{font-size:22px;margin:0}.wk .sub{margin:2px 0 0}section>.wk:first-child{padding-top:0}
-.grip{float:right;width:44px;height:44px;margin:-8px -8px 0 6px;display:grid;place-items:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grip{float:right;min-height:0;padding:0;background:none;width:44px;height:44px;margin:-8px -8px 0 6px;display:grid;place-items:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .unit .grip svg{display:block;width:16px;height:24px;stroke:var(--mute);stroke-width:3.5;stroke-linecap:round;pointer-events:none}
 .unit.drag{position:relative;z-index:5;background:var(--bg);border-radius:12px;box-shadow:0 0 0 8px var(--bg),0 6px 26px 8px rgb(0 0 0/.35);pointer-events:none}.unit.drag .grip{cursor:grabbing}
 .day.drop{background:color-mix(in srgb,var(--hot) 16%,transparent);box-shadow:-10px 0 0 color-mix(in srgb,var(--hot) 16%,transparent),10px 0 0 color-mix(in srgb,var(--hot) 16%,transparent)}
