@@ -1,0 +1,7 @@
+# Nichts Persönliches ins Repo: keine Sicherungen, Exporte, Testdateien
+_*
+*.json
+*.csv
+*.zip
+.DS_Store
+Thumbs.db
