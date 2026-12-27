@@ -54,11 +54,12 @@
   const applyMoves = () => { for (const k of P.weeks) for (const s of k.sessions) { const l = S.sessions[s.id], o = S.moves[s.id], m = l?.status === 'done' ? l.d : o?.d, x = Array.isArray(o?.a) && o.a.length ? adapt(s.base, o) : s.base; for (const key of ADK) s[key] = x[key]; s.d = /^\d{4}-\d\d-\d\d$/.test(m || '') ? m : s.d0; } };
   const all = () => P.weeks.flatMap(k => k.sessions).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   const wd = d => `${WD[pd(d).getDay()]} ${dm(d)}`;
-  // Mögliche Tage: die eigene Woche, dazu ein Tag davor und zwei danach. Verpasstes wandert nicht weiter nach hinten.
-  const moveDays = s => { const k = P.weeks[s.w - 1], t = today(), o = []; for (let i = -1; i < 9; i++) { const d = plus(k.mo, i); if (d >= t && d >= P.start && d <= P.end) o.push(d); } return o; };
+  const weekAt = d => P.weeks.find(k => d >= k.mo && d <= k.end), inWeek = k => all().filter(s => s.d >= k.mo && s.d <= k.end), canDrop = d => d >= today() && d >= P.start && d <= P.end;
+  // Mögliche Tage: 14 Tage, frühestens ab heute, dazu der geplante Tag
+  const moveDays = s => { const t = today(), a = plus(s.d, -4), from = a > t ? a : t, o = [...Array(14)].map((_, i) => plus(from, i)); return (o.includes(s.d0) ? o : [...o, s.d0]).filter(canDrop).sort(); };
   const short = s => esc(s.title.split(',')[0]), ev = d => P.events.find(e => e.t && e.d === d);
   const span = e => e.x || (e.e ? `${e.d.slice(5, 7) === e.e.slice(5, 7) ? pd(e.d).getDate() + '.' : dm(e.d)}–${dm(e.e)}` : wd(e.d));
-  const movable = s => s.sport !== 'race' && s.key !== 'swimk' && !S.sessions[s.id] && moveDays(s).some(d => d !== s.d);
+  const movable = s => s.sport !== 'race' && s.key !== 'swimk' && !S.sessions[s.id] && diff(s.d, today()) <= 7 && moveDays(s).some(d => d !== s.d);
   // Einwände des Coachs gegen Einheit s am Tag d. Sie warnen nur, verboten ist nichts.
   function objections(s, d, group) {
     const on = x => all().filter(v => v.d === x && !group.includes(v.id) && S.sessions[v.id]?.status !== 'skip' && (x >= today() || S.sessions[v.id])), legs = v => v.key === 'ka' || v.key === 'kb', run = v => v.sport === 'run', o = [];
@@ -66,9 +67,10 @@
     if (ev(d)) o.push(ev(d).n);
     if (race && (legs(s) || s.long)) o.push(diff(d, race.d) ? `nur ${diff(d, race.d)} ${diff(d, race.d) === 1 ? 'Tag' : 'Tage'} vor dem Rennen` : 'Renntag');
     if (s.sport === 'swim' && P.closed.includes(d)) o.push('Bad geschlossen');
-    else if (s.sport === 'swim' && P.weeks[s.w - 1].ph === 1 && P.warm.days.includes(pd(d).getDay())) o.push(P.warm.txt);
+    else if (s.sport === 'swim' && weekAt(d)?.ph === 1 && P.warm.days.includes(pd(d).getDay())) o.push(P.warm.txt);
     if (run(s) && here.some(run)) o.push('zweiter Lauf am selben Tag');
     else if (run(s) && [...before, ...after].some(run)) o.push('zwei Lauftage hintereinander');
+    if (s.long && weekAt(d) && inWeek(weekAt(d)).some(v => v.long && !group.includes(v.id) && S.sessions[v.id]?.status !== 'skip')) o.push('zweiter langer Lauf in der Woche');
     if (legs(s) && after.some(v => v.long)) o.push('schwere Beine am Tag vor dem langen Lauf');
     if (s.long && before.some(legs)) o.push('am Tag nach schwerer Beinkraft');
     if ((legs(s) && here.some(v => v.long)) || (s.long && here.some(legs))) o.push('langer Lauf und Beinkraft am selben Tag');
@@ -90,7 +92,8 @@
     return 7 * x.reduce((s, v, i) => s + (v - mx) * (w[i].kg - my), 0) / x.reduce((s, v) => s + (v - mx) ** 2, 0); };
   const corr = (d, side) => { const c = P.corridor[side]; if (d <= c[0][0]) return c[0][1]; for (let i = 1; i < c.length; i++) if (d <= c[i][0]) { const f = diff(c[i - 1][0], d) / diff(c[i - 1][0], c[i][0]); return c[i - 1][1] + f * (c[i][1] - c[i - 1][1]); } return c.at(-1)[1]; };
   const bestCrawl = () => done().reduce((m, s) => Math.max(m, s.crawl || 0), 0);
-  const coreOf = (k, upto) => { const c = k.sessions.filter(s => s.core && (!upto || s.d <= upto || S.sessions[s.id])); return { all: c, n: c.length, done: c.filter(s => S.sessions[s.id]?.status === 'done').length }; };
+  // Eine Einheit zählt in der Woche, in der sie steht, nicht in der, aus der sie kommt
+  const coreOf = (k, upto) => { const c = inWeek(k).filter(s => s.core && (!upto || s.d <= upto || S.sessions[s.id])); return { all: c, n: c.length, done: c.filter(s => S.sessions[s.id]?.status === 'done').length }; };
   const planned = id => { for (const k of P.weeks) { const s = k.sessions.find(x => x.id === id); if (s) return s; } return null; };
 
   // ---------- Wochenrückblick ----------
@@ -100,8 +103,8 @@
     return { D, by, min: by.reduce((t, x) => t + x.min, 0), run: D.filter(isRun).reduce((m, s) => Math.max(m, s.km), 0), crawl: D.reduce((m, s) => Math.max(m, s.crawl || 0), 0), core: coreOf(k) };
   }
   function cardRecap(k) {
-    const R = weekSum(k), t = today(), nx = P.weeks[k.w], h = Math.max(1, ...R.by.map(x => x.min)), left = k.sessions.filter(s => s.core && s.d >= t && !S.sessions[s.id]).length; if (!R.D.length) return '';
-    const race = nx?.sessions.find(s => s.sport === 'race'), lo = nx?.sessions.find(s => s.long), key = race ? `${race.title} am ${wd(race.d)}` : lo ? `langer Lauf ${n1(lo.km)} km am ${wd(lo.d)}` : '';
+    const R = weekSum(k), t = today(), nx = P.weeks[k.w], h = Math.max(1, ...R.by.map(x => x.min)), left = inWeek(k).filter(s => s.core && s.d >= t && !S.sessions[s.id]).length; if (!R.D.length) return '';
+    const N = nx ? inWeek(nx) : [], race = N.find(s => s.sport === 'race'), lo = N.find(s => s.long), key = race ? `${race.title} am ${wd(race.d)}` : lo ? `langer Lauf ${n1(lo.km)} km am ${wd(lo.d)}` : '';
     const best = [R.run && `längster Lauf ${n1(R.run)} km`, R.crawl && `${n(R.crawl)} m Kraul am Stück`].filter(Boolean).join(', ');
     return `<section class="recap"><h2>Rückblick Woche ${k.w}</h2><p class="hr"><b>${n1(R.min / 60)}</b> Stunden</p>
       <dl>${R.by.map(x => `<div style="--k:var(--r-${x.sp});--p:${Math.round(100 * x.min / h)}%"><dt>${SPORT[x.sp]}</dt><dd>${[x.min ? dur(x.min) : `${x.c}-mal`, x.km && `${n1(x.km)} km`, x.m && `${n(x.m)} m`].filter(Boolean).join(', ')}</dd><i aria-hidden="true"></i></div>`).join('')}</dl>
@@ -149,13 +152,13 @@
 
   // ---------- Woche passt nicht ----------
   const WHY = [['krank', 'Krank'], ['zeit', 'Keine Zeit'], ['weg', 'Unterwegs']];
-  const weekOpen = k => all().filter(s => s.w === k.w && s.d >= today() && !S.sessions[s.id] && s.sport !== 'race');
-  const weekUndo = k => all().filter(s => s.w === k.w && s.d >= today() && (S.sessions[s.id]?.by === 'woche' || (!S.sessions[s.id] && S.moves[s.id]?.by === 'woche')));
+  const weekOpen = k => inWeek(k).filter(s => s.d >= today() && !S.sessions[s.id] && s.sport !== 'race');
+  const weekUndo = k => inWeek(k).filter(s => s.d >= today() && (S.sessions[s.id]?.by === 'woche' || (!S.sessions[s.id] && S.moves[s.id]?.by === 'woche')));
   // Vorschlag je offener Einheit: { s, act: skip|short|away|undefined (bleibt), text }
   function weekFix(k, why) {
     const O = weekOpen(k), t = today(), grp = s => s.sport === 'swim' ? 'swim' : s.key === 'ka' || s.key === 'kb' ? 'gym' : s.long ? 'long' : s.key, keep = new Set();
     if (why === 'zeit') {
-      const hit = new Set(k.sessions.filter(s => S.sessions[s.id]?.status === 'done').map(grp)), rank = ['swimk', 'swiml', 'swimt', 'swimi'], order = k.ph === 1 ? ['long', 'swim', 'gym', 'run', 'bike'] : ['bikel', 'long', 'swim', 'gym', 'run', 'bike'];
+      const hit = new Set(inWeek(k).filter(s => S.sessions[s.id]?.status === 'done').map(grp)), rank = ['swimk', 'swiml', 'swimt', 'swimi'], order = k.ph === 1 ? ['long', 'swim', 'gym', 'run', 'bike'] : ['bikel', 'long', 'swim', 'gym', 'run', 'bike'];
       let left = Math.max(1, 3 - hit.size);
       for (const g of order) { if (!left || hit.has(g)) continue; const c = O.filter(s => s.core && grp(s) === g).sort((a, b) => rank.indexOf(a.key) - rank.indexOf(b.key))[0]; if (c) { keep.add(c.id); left--; } }
       O.filter(s => s.key === 'swimk').forEach(s => keep.add(s.id));
@@ -282,25 +285,37 @@
     const act = log ? (st === 'done' ? values(log) || 'erledigt' : 'ausgelassen') : '';
     const tip = s.lift && !extra ? '<p class="m">Schaffst du in allen Sätzen 10 saubere Wiederholungen, nimm die schwerere Kettlebell oder ein Band dazu. Geht das nicht, senk langsamer ab. Lass 1–2 Wiederholungen im Tank.</p>' : '';
     const more = (s.steps || []).map(x => `<li>${nb(x)}${how(x)}</li>`).join('');
-    return `<div class="${cls}"><button data-log="${esc(s.id)}" aria-label="${esc(s.title)} ${st ? 'ändern' : 'eintragen'}">${st === 'done' ? '✓' : st === 'skip' ? '–' : ''}</button><div>
+    return `<div class="${cls}"><button data-log="${esc(s.id)}" aria-label="${esc(s.title)} ${st ? 'ändern' : 'eintragen'}">${st === 'done' ? '✓' : st === 'skip' ? '–' : ''}</button><div>${!extra && movable(s) ? `<span class="grip" data-grip="${esc(s.id)}" aria-hidden="true"><svg viewBox="0 0 16 24"><path d="M5 5h0M11 5h0M5 12h0M11 12h0M5 19h0M11 19h0"/></svg></span>` : ''}
       <div class="t">${esc(s.title)}${s.core || extra ? '' : ' <small>Kür</small>'}</div>${s.meta && !extra ? `<div class="m">${esc(s.meta)}</div>` : ''}${!log && !extra && fuel(s) ? `<div class="m">Unterwegs: ${esc(fuel(s).txt)}.</div>` : ''}
       ${log ? `<div class="a">${esc(act)}</div>` : ''}${log?.note ? `<div class="m">${esc(log.note)}</div>` : ''}
       ${!log && s.d !== s.d0 ? `<div class="m">Verschoben von ${wd(s.d0)}</div>` : ''}${!extra && !log && S.moves[s.id]?.a ? `<div class="m">Angepasst. Geplant war: ${esc([s.base.title, s.base.meta].filter(Boolean).join(', '))}</div>` : ''}${!log && s.note ? `<div class="m">${esc(s.note)}</div>` : ''}<div class="lk">${more ? `<details data-o="${esc(s.id)}"${S.open.has(s.id) ? ' open' : ''}><summary>Ablauf</summary><ul>${more}</ul>${tip}</details>` : ''}${!extra && movable(s) ? `<button class="mv" data-move="${esc(s.id)}" aria-label="${esc(s.title)} verschieben">Verschieben</button>` : ''}${!extra && !log && S.moves[s.id]?.a ? `<button class="mv" data-reset="${esc(s.id)}">Zurück zum Plan</button>` : ''}</div></div>
       <span aria-hidden="true">${mascotKind(s.sport) ? mascotSVG(s.sport) : ''}</span></div>`;
   };
 
+  const dayRow = (d, L, home) => {
+    const t = today(), pl = all().filter(s => s.d === d), gone = all().filter(s => s.d0 === d && s.d !== d), ex = L.filter(s => s.d === d && !/^w\d\d-/.test(s.id));
+    return `<article class="day${d === t ? ' now' : ''}"${canDrop(d) ? ` data-day="${d}"` : ''}><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : '<p class="free">Frei. Spazieren gehen zählt.</p>'}${gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}${home && d !== t ? '' : `<p class="eat">${food(d)}</p>`}${d === t && menu(d) ? `<p class="eat">${menu(d).e.filter(x => x[0] !== 'Dazu').map(([a, b]) => `${a}: ${esc(b)}`).join('. ')}. <a href="#essen">Essensplan</a></p>` : ''}</div></article>`;
+  };
+  // Startseite (S.week 0): zehn Tage ab heute, davor offene Einheiten der letzten drei Tage. Sonst eine Kalenderwoche.
   function vWeek() {
-    const k = P.weeks[S.week - 1], c = coreOf(k), t = today(), now = curWeek() === k.w, L = logs();
-    const h = weekSum(k).min, dow = pd(t).getDay(), rk = !now ? (k.end < t ? k : null) : dow === 0 ? k : dow === 1 ? P.weeks[k.w - 2] : null, fixable = k.w >= curWeek() && (weekOpen(k).length || weekUndo(k).length);
+    const t = today(), home = !S.week && t <= P.end, k = P.weeks[(S.week || curWeek()) - 1], c = coreOf(k), L = logs();
+    const h = weekSum(k).min, dow = pd(t).getDay(), rk = !home ? (k.end < t ? k : null) : t < P.start ? null : dow === 0 ? k : dow === 1 ? P.weeks[k.w - 2] : null, fixable = k.w >= curWeek() && (weekOpen(k).length || weekUndo(k).length);
     const meter = `<div class="meter"><b>${c.done} von ${c.n} Kerneinheiten</b><div class="track" aria-hidden="true">${c.all.map(s => `<i class="${{ done: 'on', skip: 'off' }[S.sessions[s.id]?.status] || ''}"></i>`).join('')}</div></div>`;
-    const cov = now ? new Set(coachToday().rows.map(r => r.k).filter(Boolean)) : null;
-    const days = [...Array(7)].map((_, i) => { const d = plus(k.mo, i), pl = all().filter(s => s.d === d), gone = all().filter(s => s.d0 === d && s.d !== d), ex = L.filter(s => s.d === d && !/^w\d\d-/.test(s.id));
-      return `<article class="day${d === t ? ' now' : ''}"><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : '<p class="free">Frei. Spazieren gehen zählt.</p>'}${gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}<p class="eat">${food(d)}</p>${d === t && menu(d) ? `<p class="eat">${menu(d).e.filter(x => x[0] !== 'Dazu').map(([a, b]) => `${a}: ${esc(b)}`).join('. ')}. <a href="#essen">Essensplan</a></p>` : ''}</div></article>`; }).join('');
-    return `${now ? `<div class="top">${meter}${h ? `<span>${dur(h)} trainiert</span>` : ''}</div>${cardToday()}` : ''}${rk ? cardRecap(rk) : ''}<section><div class="bar"><h2>Woche ${k.w}: ${esc(k.name)}</h2><button class="sq" data-w="-1" aria-label="Vorige Woche"${k.w === 1 ? ' disabled' : ''}>‹</button>${now ? '' : '<button data-w="0">Heute</button>'}<button class="sq" data-w="1" aria-label="Nächste Woche"${k.w === P.weeks.length ? ' disabled' : ''}>›</button></div>
-      <p class="sub">${dm(k.mo)} bis ${dm(k.end)}${k.note ? ` ${esc(k.note)}` : ''}${k.w >= P.frame ? ` ${esc(P.frameNote)}` : ''}</p>
-      ${now ? '' : meter}${fixable ? `<p style="margin-top:14px"><button data-bad="${k.w}">Woche passt nicht</button></p>` : ''}
-      ${now ? `<ul class="tips">${tips().filter(x => !cov.has(x[2])).map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul>` : ''}</section>
-      <section>${days}<div class="bar" style="border-top:1px solid var(--line);padding-top:14px"><button data-new>Andere Einheit eintragen</button></div></section>`;
+    const nav = `<button class="sq" data-w="-1" aria-label="${home ? 'Diese Woche ab Montag' : 'Vorige Woche'}"${!home && k.w === 1 ? ' disabled' : ''}>‹</button>${home || t > P.end ? '' : '<button data-w="0">Heute</button>'}<button class="sq" data-w="1" aria-label="Nächste Woche"${k.w === P.weeks.length ? ' disabled' : ''}>›</button>`;
+    const bad = fixable ? `<button data-bad="${k.w}">Woche passt nicht</button>` : '', add = '<div class="bar" style="border-top:1px solid var(--line);padding-top:14px"><button data-new>Andere Einheit eintragen</button></div>', info = k => `${k.note ? ` ${esc(k.note)}` : ''}${k.w >= P.frame ? ` ${esc(P.frameNote)}` : ''}`;
+    if (home) {
+      const cov = new Set(coachToday().rows.map(r => r.k).filter(Boolean)), late = [3, 2, 1].map(i => plus(t, -i)).filter(d => all().some(s => s.d === d && s.sport !== 'race' && !S.sessions[s.id]));
+      const ten = [...Array(10)].map((_, i) => plus(t, i)).filter(d => d <= P.end), head = d => { const w = weekAt(d); return w && (d === ten[0] || d === w.mo) ? `<header class="wk"><h3>Woche ${w.w}: ${esc(w.name)}</h3>${info(w) ? `<p class="sub">${info(w)}</p>` : ''}</header>` : ''; };
+      return `<div class="top">${meter}${h ? `<span>${dur(h)} trainiert</span>` : ''}</div>${cardToday()}${rk ? cardRecap(rk) : ''}<section><div class="bar"><h2>Die nächsten 10 Tage</h2>${nav}</div>
+        <p class="sub">Zum Verschieben am Griff rechts ziehen.</p>${bad ? `<p style="margin-top:14px">${bad}</p>` : ''}
+        <ul class="tips">${tips().filter(x => !cov.has(x[2])).map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul></section>
+        <section>${late.length ? `<header class="wk"><h3>Noch offen</h3></header>${late.map(d => dayRow(d, L, true)).join('')}` : ''}${ten.map(d => head(d) + dayRow(d, L, true)).join('')}${add}</section>`;
+    }
+    const days = [...Array(7)].map((_, i) => dayRow(plus(k.mo, i), L)).join('');
+    return `${rk ? cardRecap(rk) : ''}<section><div class="bar"><h2>Woche ${k.w}: ${esc(k.name)}</h2>${nav}</div>
+      <p class="sub">${dm(k.mo)} bis ${dm(k.end)}${info(k)}</p>
+      ${meter}${bad ? `<p style="margin-top:14px">${bad}</p>` : ''}</section>
+      <section>${days}${add}</section>`;
   }
 
   const bought = () => S.buy || S.checks.einkauf?.on || {};
@@ -331,7 +346,7 @@
     ${P.corridor ? `<section><div class="bar"><h2>Gewicht im Korridor</h2><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>` : ''}
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
     ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
-    <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / c.n)}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
+    <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
     ${P.prose.fuel ? vFuel() : ''}
     <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
     <div class="two">${P.corridor ? `<section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>` : ''}
@@ -449,6 +464,7 @@
 
   // ---------- Rendern ----------
   function render() {
+    if (S.drag) { S.late = true; return; } S.late = false;
     const cw = curWeek(), t = today(), nx = P.races.find(r => r.d >= t), v = $('#view');
     document.querySelectorAll('nav a').forEach(a => a.hash === '#' + S.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     $('#lead').textContent = nx ? (diff(t, nx.d) ? `${t > P.end ? `${P.goal} ist geschafft` : `Woche ${cw} von ${P.weeks.length}`}. Noch ${diff(t, nx.d)} Tage bis ${nx.name}.` : `Heute ist Renntag: ${nx.name}.`) : `${P.goal} ist geschafft.`;
@@ -489,7 +505,7 @@
     S.dlg = { kind: 'move', id, all: !!withAll };
     $('#form').innerHTML = `<h3 id="dt">${short(s)} verschieben</h3><p class="sub" style="margin:0">Steht am ${wd(s.d)}${s.d !== s.d0 ? ` statt am ${wd(s.d0)}` : ''} Tipp auf den neuen Tag.</p>
       ${mates.length ? `<label class="chk"><input type="checkbox" id="f-all"${withAll ? ' checked' : ''}> ${mates.length > 1 ? 'Den ganzen Tag mitnehmen' : 'Mitnehmen'}: ${mates.map(short).join(', ')}</label>` : ''}
-      <div class="pick">${moveDays(s).filter(d => d !== s.d).map(d => { const h = all().filter(x => x.d === d && !ids.includes(x.id)), o = [...new Set(G.flatMap(x => objections(x, d, ids)))]; return `<button type="button" data-to="${d}"><b>${wd(d)}</b><span>${h.map(short).join(', ') || (ev(d) ? '' : 'frei')}${d === s.d0 ? ' (geplanter Tag)' : ''}${o.length ? `<small>${esc(o.join(', '))}</small>` : ''}</span></button>`; }).join('')}</div>
+      <div class="pick">${moveDays(s).filter(d => d !== s.d).map((d, i, A) => { const w = weekAt(d), h = all().filter(x => x.d === d && !ids.includes(x.id)), o = [...new Set(G.flatMap(x => objections(x, d, ids)))]; return `${w !== weekAt(A[i - 1] || '') ? `<h4>${w.w === curWeek() ? 'Diese Woche' : w.w === curWeek() + 1 ? 'Nächste Woche' : `Woche ${w.w}`}</h4>` : ''}<button type="button" data-to="${d}"><b>${wd(d)}</b><span>${h.map(short).join(', ') || (ev(d) ? '' : 'frei')}${d === s.d0 ? ' (geplanter Tag)' : ''}${o.length ? `<small>${esc(o.join(', '))}</small>` : ''}</span></button>`; }).join('')}</div>
       <div id="err" role="alert"></div><div class="acts"><button type="button" data-skip>Fällt aus</button><button type="button" class="text" data-close>Abbrechen</button></div>`;
     if (!$('#dlg').open) $('#dlg').showModal();
   }
@@ -517,6 +533,47 @@
   const LIM = { kg: [20, 400], km: [0.1, 400], m: [10, 10000], crawl: [10, 5000], hr: [40, 230], fat: [3, 70], reps: [1, 50], carb: [0, 900] };
   const LAB = { kg: 'Gewicht', km: 'Strecke', m: 'Meter', crawl: 'Kraul am Stück', hr: 'Puls', fat: 'Körperfett', reps: 'Wiederholungen', carb: 'Kohlenhydrate', min: 'Dauer' };
 
+  // ---------- Verschieben ----------
+  // Meldung am unteren Rand. back: vorheriger Stand der verschobenen Einheiten für „Rückgängig“
+  let toastT = 0;
+  function toast(txt, warn, back) {
+    clearTimeout(toastT); S.back = back; const e = $('#toast'); e.hidden = !txt; e.innerHTML = `<span>${esc(txt || '')}${warn ? `<small>${esc(warn)}</small>` : ''}</span>${back ? '<button type="button" data-back>Rückgängig</button>' : ''}`;
+    if (txt && !S.drag) toastT = setTimeout(() => toast(''), 8000);
+  }
+  async function moveTo(G, to, el) {
+    const ids = G.map(s => s.id), back = ids.map(id => [id, S.moves[id] || {}]), warn = [...new Set(G.flatMap(s => objections(s, to, ids)))].join(', '), err = el || {}, name = G.map(s => s.title.split(',')[0]).join(', ');
+    const ok = await write(async () => { for (const s of G) await putMove(s.id, { ...S.moves[s.id], d: to === s.d0 ? undefined : to }); }, err);
+    S.drag = null; if (ok) toast(`${name}: jetzt am ${wd(to)}`, warn, back); else if (!el) toast(err.textContent || 'Nicht verschoben. Versuch es noch einmal.');
+    return ok;
+  }
+  // Ziehen am Griff. Ein Tipp auf den Griff öffnet die Auswahl.
+  let dragged = false;
+  function dragMove() {
+    const D = S.drag; if (!D?.on) return; D.u.style.transform = `translate(${D.x - D.x0}px,${D.y - D.y0 + scrollY - D.s0}px)`;
+    const a = [...document.querySelectorAll('.day[data-day]')].find(e => { const r = e.getBoundingClientRect(); return D.y >= r.top && D.y < r.bottom; }); if (a === D.a) return;
+    D.a?.classList.remove('drop'); D.a = a; const d = a?.dataset.day; if (d && d !== D.s.d) a.classList.add('drop');
+    toast(!d ? 'Auf einen Tag ziehen' : d === D.s.d ? 'Bleibt, wo es ist' : `Auf ${wd(d)}`, d && d !== D.s.d ? objections(D.s, d, [D.s.id]).join(', ') : '');
+  }
+  function dragScroll() {
+    const D = S.drag; if (!D?.on) return; const lo = 110, hi = innerHeight - 110, v = D.y < lo ? D.y - lo : D.y > hi ? D.y - hi : 0;
+    if (v) { scrollBy({ top: Math.max(-14, Math.min(14, v / 5)), behavior: 'instant' }); dragMove(); } requestAnimationFrame(dragScroll);
+  }
+  async function dragEnd(drop) {
+    const D = S.drag; if (!D) return; if (!D.on) { S.drag = null; if (S.late) setTimeout(render, 400); return; } // nicht sofort neu zeichnen, sonst geht der Klick verloren
+    const d = D.a?.dataset.day; D.on = false; D.a?.classList.remove('drop'); if (drop && d && d !== D.s.d) await moveTo([D.s], d); else { S.drag = null; toast(''); } render();
+  }
+  document.addEventListener('pointerdown', e => {
+    const g = e.target.closest?.('[data-grip]'); if (!g || e.button || S.drag || busy) return; e.preventDefault(); dragged = false; g.setPointerCapture(e.pointerId);
+    S.drag = { s: planned(g.dataset.grip), u: g.closest('.unit'), p: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, s0: scrollY };
+  });
+  document.addEventListener('pointermove', e => {
+    const D = S.drag; if (!D || D.p !== e.pointerId || dragged && !D.on) return; D.x = e.clientX; D.y = e.clientY;
+    if (!D.on && Math.hypot(D.x - D.x0, D.y - D.y0) > 6) { D.on = dragged = true; D.u.classList.add('drag'); requestAnimationFrame(dragScroll); } dragMove();
+  });
+  document.addEventListener('pointerup', e => { if (S.drag?.p === e.pointerId) dragEnd(true); });
+  document.addEventListener('pointercancel', e => { if (S.drag?.p === e.pointerId) dragEnd(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.drag) dragEnd(false); });
+
   $('#form').addEventListener('submit', async e => {
     e.preventDefault(); if (S.dlg?.kind !== 'log') return; const f = formVals(), D = S.dlg, act = e.submitter?.value || 'done', err = $('#err'), o = {}; err.textContent = '';
     if (!f.d) { err.textContent = 'Bitte ein Datum wählen.'; return; } if (f.d > today()) { err.textContent = 'Das Datum liegt in der Zukunft.'; return; }
@@ -540,11 +597,13 @@
     if (await write(() => db.doc('days/' + t).set(rec), err)) { S.days[t] = rec; S.mc = null; render(); }
   });
   // Bleibt die Seite über Nacht offen, zeigt sie am Morgen den neuen Tag
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.shown !== today()) { S.week = curWeek(); S.mc = null; render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.shown !== today()) { S.week = 0; S.mc = null; render(); } });
   document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-log],[data-move],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-new],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-buy],[data-clear],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-new],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-buy],[data-clear],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
     if ('move' in d) openMove(d.move);
-    else if ('to' in d) { const G = moveGroup(); if (await write(async () => { for (const s of G) await putMove(s.id, { ...S.moves[s.id], d: d.to === s.d0 ? undefined : d.to }); })) close(); }
+    else if ('grip' in d) { if (!dragged) openMove(d.grip); dragged = false; }
+    else if ('back' in d) { const B = S.back; if (B && await write(async () => { for (const [id, o] of B) await putMove(id, o); })) toast('Wieder am alten Tag'); }
+    else if ('to' in d) { if (await moveTo(moveGroup(), d.to, $('#err'))) close(); }
     else if ('bad' in d) openWeek(+d.bad);
     else if ('why' in d) openWeek(S.dlg.w, d.why);
     else if ('fixgo' in d) { const F = [...document.querySelectorAll('#form [data-fix]:checked')].map(i => ({ s: planned(i.dataset.fix), act: i.dataset.act })); if (await write(async () => { for (const { s, act } of F) await (act === 'skip' ? db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip', by: 'woche' }) : putMove(s.id, { ...S.moves[s.id], a: [act], by: 'woche' })); })) close(); }
@@ -553,7 +612,7 @@
     else if ('reset' in d) await write(() => putMove(d.reset, { d: S.moves[d.reset]?.d }), $('#cerr'));
     else if ('skip' in d) { const G = moveGroup(); if (await write(async () => { for (const s of G) await db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip' }); })) close(); }
     else if ('log' in d) openLog(d.log); else if ('mc' in d) { S.mc = S.mc ? null : {}; render(); } else if ('new' in d) openLog('');
-    else if ('w' in d) { S.week = +d.w ? Math.min(P.weeks.length, Math.max(1, S.week + +d.w)) : curWeek(); render(); }
+    else if ('w' in d) { S.week = !+d.w ? 0 : !S.week && today() <= P.end ? Math.min(P.weeks.length, curWeek() + (+d.w > 0)) : Math.min(P.weeks.length, Math.max(1, (S.week || curWeek()) + +d.w)); render(); }
     else if ('go' in d) { e.preventDefault(); S.week = +d.go; if (location.hash === '#woche') go('woche'); else location.hash = 'woche'; scrollTo(0, 0); }
     else if ('zoom' in d) { S.zoom = !S.zoom; render(); } else if ('more' in d) { S.more += 50; render(); }
     else if ('close' in d) close();
@@ -567,7 +626,7 @@
 
   // ---------- Start ----------
   function start() {
-    S.week = curWeek(); S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
+    S.week = 0; S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
     db = window.DB; const fresh = new Set(); let q = 0; const later = () => { if (!q) q = setTimeout(() => { q = 0; render(); }); };
     for (const c of ['sessions', 'days', 'checks', 'moves']) db.collection(c).onSnapshot(s => { S[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (c === 'moves' || c === 'sessions') applyMoves(); fresh.add(c); if (fresh.size === 4) S.conn = 'ok'; later(); }, () => { S.conn = 'slow'; later(); });
   }
