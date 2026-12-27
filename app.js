@@ -6,7 +6,8 @@
 //   moves/<id>     Abweichung vom Plan { d: neuer Tag, a: [Anpassungen: cap, short, away], km, by: 'woche' }. s.d0 und s.base sind die geplante Fassung
 // In diesem Code stehen keine persönlichen Werte. Was zu einer Person gehört, steht im Plan.
 {
-  const P = window.PLAN, $ = s => document.querySelector(s), DAY = 864e5;
+  // Felder, die ein Plan weglassen darf. Ohne meals gibt es keinen Essensplan, ohne corridor keine Gewichtsfragen, ohne crawl und course kein Schwimmen und keinen Kurs.
+  const P = Object.assign(window.PLAN, { events: [], checks: [], closed: [], normal: [], carbWeeks: [], away: [], how: {}, fuel: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const nb = s => esc(s).replace(/\d+ × \d+(?:–\d+)?/g, m => `<span style="white-space:nowrap">${m}</span>`);
   const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -28,7 +29,7 @@
   let db = null;
 
   // Sportarten, die im Plan vorkommen. Kraft und Yoga erscheinen nur, wenn der Plan sie enthält.
-  const USED = Object.entries(SPORT).filter(([k]) => !['gym', 'yoga'].includes(k) || P.weeks.some(w => w.sessions.some(s => s.sport === k)));
+  const inPlan = k => P.weeks.some(w => w.sessions.some(s => s.sport === k)), USED = Object.entries(SPORT).filter(([k]) => !['gym', 'yoga'].includes(k) || inPlan(k));
   const LIFTS = [...new Set(P.weeks.flatMap(k => k.sessions).map(s => s.lift).filter(Boolean))];
 
   // ---------- Verschieben ----------
@@ -112,7 +113,7 @@
   // Ziel für lange Läufe über 75 min und lange Radeinheiten. Lag es zuletzt schwer im Magen, geht das Rad 10 g zurück und der Lauf auf halbe Portionen.
   const carbH = s => s.carb && s.min ? Math.round(s.carb / s.min * 60) : null;
   function fuel(s) {
-    if (s.sport !== 'run' && s.sport !== 'bike') return null;
+    if ((s.sport !== 'run' && s.sport !== 'bike') || !P.prose.fuel) return null;
     const last = done().filter(x => x.gut && (x.sport === s.sport || (s.sport === 'run' && x.sport === 'race' && isRun(x)))).at(-1), bad = last?.gut === 'schlecht';
     if (s.sport === 'bike') {
       const g0 = s.key === 'bikel' && P.fuel[s.w]; if (!g0 || (!s.km && s.min <= 75)) return null;
@@ -189,6 +190,7 @@
     const t = today(), out = [];
     const next = all().find(s => s.long && s.d >= t && !S.sessions[s.id]);
     if (next && diff(t, next.d) < 8) { const L = longest(next.d); if (L && next.km > L * 1.1 + 0.25) out.push(['warn', `Langer Lauf am ${dm(next.d)}: lauf höchstens ${n1(L * 1.1)} km statt ${n1(next.km)} km. Dein längster Lauf der letzten 30 Tage waren ${n1(L)} km, mehr als 10 % Sprung erhöht das Verletzungsrisiko.`, 'cap']); }
+    if (!P.corridor) return out;
     const W = weights(), lw = W.at(-1), m = lw && mean7(lw.d), tr = trend();
     if (!lw || diff(lw.d, t) > 6) out.push(['', lw ? `Das letzte Gewicht stammt vom ${dm(lw.d)} und ist zu alt. Ein paar Werte pro Woche reichen für den Trend.` : 'Noch kein Gewicht eingetragen.']);
     else if (W.filter(x => diff(x.d, t) < 7).length >= 3 && diff(P.start, t) >= 20) {
@@ -233,9 +235,9 @@
   }
   // Morgencheck auf der Karte. S.mc: null zu, {} zum Ändern offen, sonst ungespeicherte Eingaben
   function checkForm(v, saved) {
-    const m = S.mc && 'kg' in S.mc ? S.mc : { fit: v.fit, kg: de(v.kg), fat: de(v.fat) };
+    const m = S.mc && ('kg' in S.mc || 'fit' in S.mc) ? S.mc : { fit: v.fit, kg: de(v.kg), fat: de(v.fat) };
     return `<form id="mc" novalidate><div class="how"><span id="c-l">Wie fühlst du dich?</span><div role="radiogroup" aria-labelledby="c-l">${[['fit', 'good'], ['müde', 'warn'], ['krank', 'bad']].map(([x, c]) => `<label style="--k:var(--${c})"><input type="radio" id="c-${c}" name="fit" value="${x}"${m.fit === x ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div></div>
-      ${[['kg', 'Gewicht (kg)'], ['fat', 'Körperfett (%)']].map(([k, l]) => `<label>${l}<input id="c-${k}" name="${k}" value="${esc(m[k])}" inputmode="decimal" autocomplete="off"></label>`).join('')}
+      ${(P.corridor ? [['kg', 'Gewicht (kg)'], ['fat', 'Körperfett (%)']] : []).map(([k, l]) => `<label>${l}<input id="c-${k}" name="${k}" value="${esc(m[k])}" inputmode="decimal" autocomplete="off"></label>`).join('')}
       <div class="go"><button class="main">Speichern</button>${saved ? '<button type="button" data-mc>Abbrechen</button>' : ''}</div><div id="merr" role="alert"></div></form>`;
   }
   function cardToday() {
@@ -252,6 +254,7 @@
 
   // Essen am Tag d: { txt } an Sondertagen, sonst { i: Zeile in P.food und P.meals, kc, pr, fat }
   function target(d) {
+    if (!P.meals) return null;
     const k = P.weeks.find(w => d >= w.mo && d <= w.end); if (!k) return null;
     if (P.normal.some(([a, b]) => d >= a && d <= b)) return { txt: 'normal, ohne Defizit.' };
     const r = P.weeks.flatMap(w => w.sessions).find(s => s.sport === 'race' && (s.km || P.carbWeeks.includes(k.w)) && diff(d, s.d) > 0 && diff(d, s.d) <= 2);
@@ -315,26 +318,26 @@
   }
 
   function vProg() {
-    const t = today(), W = weights(), lw = W.at(-1), m = lw && mean7(lw.d), L = longest(plus(t, 1)), bc = bestCrawl(), nx = P.crawl.find(c => c.m > bc), cw = curWeek(), tr = trend();
+    const t = today(), W = weights(), lw = W.at(-1), m = lw && mean7(lw.d), L = longest(plus(t, 1)), bc = bestCrawl(), nx = P.crawl?.find(c => c.m > bc), cw = curWeek(), tr = trend();
     let cd = 0, cn = 0; for (const k of P.weeks.slice(Math.max(0, cw - 4), cw)) { const c = coreOf(k, t); cd += c.done; cn += c.n; }
     const D = done(), lifts = LIFTS.map(l => { const a = D.filter(s => s.lift === l && s.kg).map(s => ({ ...s, rm: s.kg * (1 + (s.reps || 1) / 30) })); return { l, a, best: Math.max(0, ...a.map(x => x.rm)) }; }).filter(x => x.a.length);
     const R = logs().reverse().filter(s => !S.filter || s.sport === S.filter);
     return `<section><dl class="nums">
-      <div><dt>Gewicht, 7-Tage-Mittel</dt><dd>${m ? `${n(m, 1)} <small>kg</small>` : '–'}</dd><p>${lw ? `${diff(lw.d, t) > 6 ? `Stand ${dm(lw.d)}, ` : ''}Korridor heute ${n(corr(t, 'lo'))} bis ${n(corr(t, 'hi'))} kg${tr != null ? `, Trend ${tr > 0 ? '+' : '−'}${n(Math.abs(tr), 1)} kg pro Woche` : ''}` : 'Trag den ersten Wert im Morgencheck ein.'}</p></div>
+      ${P.corridor ? `<div><dt>Gewicht, 7-Tage-Mittel</dt><dd>${m ? `${n(m, 1)} <small>kg</small>` : '–'}</dd><p>${lw ? `${diff(lw.d, t) > 6 ? `Stand ${dm(lw.d)}, ` : ''}Korridor heute ${n(corr(t, 'lo'))} bis ${n(corr(t, 'hi'))} kg${tr != null ? `, Trend ${tr > 0 ? '+' : '−'}${n(Math.abs(tr), 1)} kg pro Woche` : ''}` : 'Trag den ersten Wert im Morgencheck ein.'}</p></div>` : ''}
       <div><dt>Längster Lauf, 30 Tage</dt><dd>${L ? `${n1(L)} <small>km</small>` : '–'}</dd><p>${L ? `Als Nächstes höchstens ${n1(L * 1.1)} km` : 'Noch kein Lauf eingetragen.'}</p></div>
-      <div><dt>Kraul am Stück</dt><dd>${bc ? `${n(bc)} <small>m</small>` : '–'}</dd><p>${nx ? `Nächste Marke ${n(nx.m)} m bis ${dm(nx.d)}` : 'Alle Marken erreicht.'}</p></div>
+      ${P.crawl ? `<div><dt>Kraul am Stück</dt><dd>${bc ? `${n(bc)} <small>m</small>` : '–'}</dd><p>${nx ? `Nächste Marke ${n(nx.m)} m bis ${dm(nx.d)}` : 'Alle Marken erreicht.'}</p></div>` : ''}
       <div><dt>Kerneinheiten, 4 Wochen</dt><dd>${cn ? `${cd} <small>von ${cn}</small>` : '–'}</dd><p>${cn ? 'fällig bis heute' : 'Startet mit Woche 1.'}</p></div></dl></section>
-    ${t <= P.end ? vCourse() : ''}
-    <section><div class="bar"><h2>Gewicht im Korridor</h2><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>
+    ${P.course && t <= P.end ? vCourse() : ''}
+    ${P.corridor ? `<section><div class="bar"><h2>Gewicht im Korridor</h2><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>` : ''}
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
-    <section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section></div>
+    ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
     <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / c.n)}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
-    ${vFuel()}
-    <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => USED.some(u => u[0] === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
-    <div class="two"><section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>
+    ${P.prose.fuel ? vFuel() : ''}
+    <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
+    <div class="two">${P.corridor ? `<section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>` : ''}
     <section><h2>Gefühl, 28 Tage</h2><p class="sub">Aus dem Morgencheck: hoch ist fit, halb ist müde, niedrig ist krank.</p><svg class="chart" data-c="body" height="90" role="img" aria-label="Gefühl der letzten 28 Tage"></svg></section></div>
     ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b> Bleibt das zwei Wochen so, iss 300 kcal mehr.` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll beim Abnehmen gleich bleiben.</p>'}</section>` : ''}
-    <section><h2>Termine und Prüfungen</h2><ul class="todo">${[...P.checks].sort((a, b) => a.d < b.d ? -1 : 1).map(c => { const auto = c.crawl ? bc >= c.crawl : c.run ? t >= c.d && longest(plus(c.d, 1)) >= c.run : false, ok = !!S.checks[c.id] || auto; return `<li class="${ok ? 'ok' : c.d < t ? 'late' : ''}"><button data-check="${c.id}" aria-pressed="${ok}" aria-label="${esc(c.t)} abhaken"${auto && !S.checks[c.id] ? ' disabled style="opacity:1"' : ''}>${ok ? '✓' : ''}</button><div><b>${dm(c.d)} ${esc(c.t)}</b>${c.x ? `<div class="sub" style="margin:0">${esc(c.x)}</div>` : ''}</div></li>`; }).join('')}</ul></section>
+    ${P.checks.length ? `<section><h2>Termine und Prüfungen</h2><ul class="todo">${[...P.checks].sort((a, b) => a.d < b.d ? -1 : 1).map(c => { const auto = c.crawl ? bc >= c.crawl : c.run ? t >= c.d && longest(plus(c.d, 1)) >= c.run : false, ok = !!S.checks[c.id] || auto; return `<li class="${ok ? 'ok' : c.d < t ? 'late' : ''}"><button data-check="${c.id}" aria-pressed="${ok}" aria-label="${esc(c.t)} abhaken"${auto && !S.checks[c.id] ? ' disabled style="opacity:1"' : ''}>${ok ? '✓' : ''}</button><div><b>${dm(c.d)} ${esc(c.t)}</b>${c.x ? `<div class="sub" style="margin:0">${esc(c.x)}</div>` : ''}</div></li>`; }).join('')}</ul></section>` : ''}
     <section><div class="bar"><h2>Logbuch</h2><select id="filter" aria-label="Sportart filtern" style="width:auto"><option value="">Alle Sportarten</option>${USED.map(([a, b]) => `<option value="${a}"${S.filter === a ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
       ${R.length ? `<table class="log" id="log"><thead><tr><th>Datum</th><th>Einheit</th><th></th></tr></thead><tbody>${R.slice(0, S.more).map(s => `<tr><td>${WD[pd(s.d).getDay()]} ${dm(s.d)}</td><td><b>${esc(s.title)}</b><br>${s.status === 'skip' ? 'ausgelassen' : esc(values(s))}${s.note ? `<br><span style="color:var(--mute)">${esc(s.note)}</span>` : ''}</td><td><button data-log="${esc(s.id)}">Ändern</button></td></tr>`).join('')}</tbody></table>${R.length > S.more ? '<button data-more style="margin-top:12px">Mehr anzeigen</button>' : ''}` : '<p class="sub">Noch keine Einträge.</p>'}</section>`;
   }
@@ -342,7 +345,7 @@
   // Die Ansicht „Plan“ besteht aus Abschnitten in P.prose.plan. Persönliche Texte stehen nur dort, nicht in diesem Code.
   function vPlan() {
     const cw = curWeek(), g = (k, key) => k.sessions.find(s => s.base.key === key)?.base;
-    const table = ([a, b]) => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th><th>Rad</th><th>Kraul am Stück</th><th>Schwerpunkt</th></tr></thead><tbody>${P.weeks.slice(a, b).map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a>, ab ${dm(k.mo)}</td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td><td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td><td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td><td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const table = ([a, b]) => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th>${inPlan('bike') ? '<th>Rad</th>' : ''}${P.crawl ? '<th>Kraul am Stück</th>' : ''}<th>Schwerpunkt</th></tr></thead><tbody>${P.weeks.slice(a, b).map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a>, ab ${dm(k.mo)}</td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td>${inPlan('bike') ? `<td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td>` : ''}${P.crawl ? `<td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td>` : ''}<td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
     const events = () => `<ul>${P.events.map(e => `<li>${esc(e.n)}, ${span(e)}</li>`).join('')}</ul>`;
     const races = () => `<ul>${P.races.map(r => `<li${r.d < today() ? ' style="color:var(--mute)"' : ''}><b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}</li>`).join('')}</ul>`;
     const gym = L => L.map(([key, t]) => `<h3 style="margin-top:20px">${esc(t)}</h3><ul>${g(P.weeks[2], key).steps.map(x => `<li>${nb(x)}</li>`).join('')}</ul>`).join('');
@@ -455,7 +458,7 @@
     if (keep) { const e = document.getElementById(keep); e?.focus({ preventScroll: true }); if (e && pos !== null) e.setSelectionRange(pos, pos); }
     v.querySelectorAll('svg[data-c]').forEach(e => { draw(e); ro.observe(e); }); route(); ro.observe($('#route'));
   }
-  const go = tab => { S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(tab) ? tab : 'woche'; render(); };
+  const go = tab => { S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(tab) && (tab !== 'essen' || P.meals) ? tab : 'woche'; render(); };
 
   // ---------- Eingabe ----------
   const inp = (k, l, v, o = '') => `<label>${l}<input id="f-${k}" name="${k}" value="${esc(v ?? '')}" ${o || 'inputmode="decimal"'} autocomplete="off"></label>`;
@@ -531,7 +534,7 @@
   document.addEventListener('input', e => { const f = e.target.closest?.('#mc'); if (f) S.mc = Object.fromEntries(new FormData(f)); });
   document.addEventListener('submit', async e => {
     if (e.target.id !== 'mc') return; e.preventDefault(); const t = today(), f = Object.fromEntries(new FormData(e.target)), o = clean({ fit: f.fit }), err = $('#merr'); err.textContent = '';
-    for (const k of ['kg', 'fat']) if (f[k].trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#c-' + k).focus(); return; } o[k] = v; }
+    for (const k of ['kg', 'fat']) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#c-' + k).focus(); return; } o[k] = v; }
     if (!Object.keys(o).length) { err.textContent = 'Trag mindestens einen Wert ein.'; return; }
     const { fit, kg, fat, ...rest } = S.days[t] || {}, rec = { ...rest, ...o };
     if (await write(() => db.doc('days/' + t).set(rec), err)) { S.days[t] = rec; S.mc = null; render(); }
