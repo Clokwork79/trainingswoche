@@ -105,7 +105,7 @@
   function empty() { $('#view').innerHTML = `<section class="start"><h2>${T.asked ? 'Noch kein Plan' : 'Plan wird geladen …'}</h2><p class="sub">${T.asked ? 'Dein Konto ist leer. Lies unter „Daten und Konto“ deinen Plan oder deine Sicherung ein.' : 'Beim ersten Mal braucht die App Netz.'}</p>${T.asked ? '<div class="acts"><button class="main" data-k="open">Daten und Konto</button></div>' : ''}</section>`; }
   function go() {
     if (started) return; if (!T.ready) return login(); if (!T.plan) return empty();
-    started = true; window.PLAN = JSON.parse(JSON.stringify(T.plan.body)); document.querySelector('nav').hidden = false; document.querySelector('nav a[href="#essen"]').hidden = !window.PLAN.meals;
+    started = true; window.PLAN = JSON.parse(JSON.stringify(T.plan.body)); document.querySelector('nav').hidden = false;
     const s = document.createElement('script'); s.src = 'app.js'; s.onerror = () => { $('#state').textContent = 'Die App konnte nicht geladen werden. Lade die Seite neu.'; }; document.body.append(s);
   }
   T.onStatus(() => { paint(); if (!started && T.ready) go(); });

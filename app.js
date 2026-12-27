@@ -2,12 +2,12 @@
 //   sessions/<id>  Einheit { d, sport, title, status: done|skip, km, min, m, crawl, cmin (min für crawl), carb (g gesamt), gut: gut|mittel|schlecht, hr, lift, kg, reps, feel, note, src, by: 'woche' (über „Woche passt nicht“ gestrichen) }
 //                  id = Plan-id oder x-<zeit> für eigene Einheiten
 //   days/<datum>   Morgencheck { fit: fit|müde|krank, kg, fat (Prozent), note }
-//   checks/<id>    abgehakte Prüfung { d }; checks/einkauf ist die Einkaufsliste { on: { <id>: true } }, checks/export der letzte Export { d }
+//   checks/<id>    abgehakte Prüfung { d }; checks/export der letzte Export { d }
 //   moves/<id>     Abweichung vom Plan { d: neuer Tag, a: [Anpassungen: cap, short, away], km, by: 'woche' }. s.d0 und s.base sind die geplante Fassung
 // In diesem Code stehen keine persönlichen Werte. Was zu einer Person gehört, steht im Plan.
 {
-  // Felder, die ein Plan weglassen darf. Ohne meals gibt es keinen Essensplan, ohne corridor keine Gewichtsfragen, ohne crawl und course kein Schwimmen und keinen Kurs.
-  const P = Object.assign(window.PLAN, { events: [], checks: [], closed: [], normal: [], carbWeeks: [], away: [], how: {}, fuel: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
+  // Felder, die ein Plan weglassen darf. Ohne corridor gibt es keine Gewichtsfragen, ohne crawl und course kein Schwimmen und keinen Kurs.
+  const P = Object.assign(window.PLAN, { events: [], checks: [], closed: [], away: [], how: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const nb = s => esc(s).replace(/\d+ × \d+(?:–\d+)?/g, m => `<span style="white-space:nowrap">${m}</span>`);
   const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -112,21 +112,6 @@
       ${best ? `<p>${best[0].toUpperCase() + best.slice(1)}.</p>` : ''}${nx && k.end >= plus(t, -7) ? `<p>${nx.mo <= t ? 'Diese' : 'Nächste'} Woche: ${esc(nx.name)}${key && !key.startsWith(nx.name) ? `, ${esc(key)}` : ''}</p>` : ''}</section>`;
   }
 
-  // ---------- Verpflegung unterwegs ----------
-  // Ziel für lange Läufe über 75 min und lange Radeinheiten. Lag es zuletzt schwer im Magen, geht das Rad 10 g zurück und der Lauf auf halbe Portionen.
-  const carbH = s => s.carb && s.min ? Math.round(s.carb / s.min * 60) : null;
-  function fuel(s) {
-    if ((s.sport !== 'run' && s.sport !== 'bike') || !P.prose.fuel) return null;
-    const last = done().filter(x => x.gut && (x.sport === s.sport || (s.sport === 'run' && x.sport === 'race' && isRun(x)))).at(-1), bad = last?.gut === 'schlecht';
-    if (s.sport === 'bike') {
-      const g0 = s.key === 'bikel' && P.fuel[s.w]; if (!g0 || (!s.km && s.min <= 75)) return null;
-      const g = bad ? Math.max(30, Math.min(g0, Math.round((carbH(last) || g0) / 5) * 5 - 10)) : g0;
-      return { g, txt: `${g} g Kohlenhydrate pro Stunde${g < g0 ? `. Geplant waren ${g0} g, aber zuletzt ging es auf den Magen` : ''}` };
-    }
-    const at = []; for (let m = 30; s.long && s.km * 8 > 75 && m < s.km * 8 - 10; m += 30) at.push(m); if (!at.length) return null;
-    return { g: at.length * 30, txt: bad ? `${at.length * 30} g Kohlenhydrate, ab Minute 30 alle 15 Minuten ein halbes Gel, weil es zuletzt auf den Magen ging` : `${at.length * 30} g Kohlenhydrate, je ein Gel (30 g) bei Minute ${at.join(', ').replace(/, (\d+)$/, ' und $1')}` };
-  }
-
   // ---------- Kurs auf das Hauptrennen ----------
   // Hochrechnung aus den letzten acht Wochen. src leer heißt: noch keine Daten, es gilt der Planwert.
   function course() {
@@ -142,12 +127,6 @@
       <svg class="chart" data-c="course" height="78" role="img" aria-label="Geschätzter Rennverlauf mit den drei Zeitlimits"></svg>
       <dl class="nums" style="margin-top:14px">${cell(0, 'swim', 'Luft nach dem Schwimmen', '1,9 km')}${cell(1, 'bike', 'Luft nach dem Rad', '90 km')}${cell(2, 'run', 'Luft im Ziel', '21,1 km')}</dl>
       <p class="sub" style="margin-top:14px">${Object.values(K.real).every(Boolean) ? '' : 'Blasse Balken sind Annahmen. Mit deinen Werten rechnet die App, sobald du 400 m Kraul am Stück mit Zeit, eine Radfahrt über 30 km oder einen Lauf über 8 km eingetragen hast. '}Der Lauf ist 10 % langsamer gerechnet als deine lockeren Läufe, dazu kommen ${P.course.t1 + P.course.t2} Minuten für beide Wechsel. ${esc(P.prose.limits)}</p></section>`;
-  }
-  function vFuel() {
-    const L = done().filter(s => s.carb || s.gut).reverse().slice(0, 6), t = today(), nx = all().find(s => s.d >= t && !S.sessions[s.id] && fuel(s));
-    return `<section><h2>Essen unterwegs</h2><p class="sub">${esc(P.prose.fuel)}</p>
-      ${nx ? `<p style="margin-top:12px"><b>Als Nächstes, ${wd(nx.d)}:</b> ${esc(fuel(nx).txt)}.</p>` : ''}
-      ${L.length ? `<ul class="fl">${L.map(s => `<li><span>${dm(s.d)}</span><b>${esc(s.title)}</b><span>${[s.carb && `${n(s.carb)} g`, carbH(s) && `${carbH(s)} g pro Stunde`, s.gut && `Magen ${s.gut}`].filter(Boolean).join(', ')}</span></li>`).join('')}</ul>` : '<p class="sub">Trag bei langen Einheiten ein, wie viel du gegessen hast und wie es dir bekommen ist.</p>'}</section>`;
   }
 
   // ---------- Woche passt nicht ----------
@@ -187,7 +166,7 @@
     if (!$('#dlg').open) $('#dlg').showModal();
   }
 
-  const values = s => [s.km && `${n1(s.km)} km`, s.m && `${n(s.m)} m`, s.min && dur(s.min), isRun(s) && s.min && `${pace(s.min / s.km)}/km`, s.sport === 'swim' && s.m && s.min && `${pace(s.min / s.m * 100)}/100 m`, s.crawl && `${n(s.crawl)} m Kraul am Stück${s.cmin ? ` in ${pace(s.cmin)}` : ''}`, s.carb && `${n(s.carb)} g Kohlenhydrate`, s.gut && `Magen ${s.gut}`, s.lift && s.kg && `${s.lift} ${n1(s.kg)} kg${s.reps ? ` × ${s.reps}` : ''}`, s.hr && `Ø ${s.hr} bpm`, s.feel].filter(Boolean).join(', ');
+  const values = s => [s.km && `${n1(s.km)} km`, s.m && `${n(s.m)} m`, s.min && dur(s.min), isRun(s) && s.min && `${pace(s.min / s.km)}/km`, s.sport === 'swim' && s.m && s.min && `${pace(s.min / s.m * 100)}/100 m`, s.crawl && `${n(s.crawl)} m Kraul am Stück${s.cmin ? ` in ${pace(s.cmin)}` : ''}`, s.lift && s.kg && `${s.lift} ${n1(s.kg)} kg${s.reps ? ` × ${s.reps}` : ''}`, s.hr && `Ø ${s.hr} bpm`, s.feel].filter(Boolean).join(', ');
 
   function tips() {
     const t = today(), out = [];
@@ -197,9 +176,9 @@
     const W = weights(), lw = W.at(-1), m = lw && mean7(lw.d), tr = trend();
     if (!lw || diff(lw.d, t) > 6) out.push(['', lw ? `Das letzte Gewicht stammt vom ${dm(lw.d)} und ist zu alt. Ein paar Werte pro Woche reichen für den Trend.` : 'Noch kein Gewicht eingetragen.']);
     else if (W.filter(x => diff(x.d, t) < 7).length >= 3 && diff(P.start, t) >= 20) {
-      if (tr != null && tr < -m * 0.012) out.push(['bad', `Du nimmst gerade ${n1(-tr)} kg pro Woche ab. Das ist zu schnell, iss 200 bis 300 kcal mehr pro Tag.`]);
-      else if (m < corr(t, 'lo') - 1) out.push(['warn', 'Du liegst mehr als 1 kg unter dem Korridor. Iss 200 kcal mehr pro Tag.']);
-      else if (m > corr(t, 'hi') + 1) out.push(['warn', 'Du liegst mehr als 1 kg über dem Korridor. Nimm 200 kcal pro Tag heraus, nie an Tagen mit langem Lauf.']);
+      if (tr != null && tr < -m * 0.012) out.push(['bad', `Du nimmst gerade ${n1(-tr)} kg pro Woche ab. Das ist zu schnell.`]);
+      else if (m < corr(t, 'lo') - 1) out.push(['warn', 'Du liegst mehr als 1 kg unter dem Korridor.']);
+      else if (m > corr(t, 'hi') + 1) out.push(['warn', 'Du liegst mehr als 1 kg über dem Korridor.']);
     }
     return out;
   }
@@ -257,36 +236,13 @@
 
   }
 
-  // Essen am Tag d: { txt } an Sondertagen, sonst { i: Zeile in P.food und P.meals, kc, pr, fat }
-  function target(d) {
-    if (!P.meals) return null;
-    const k = P.weeks.find(w => d >= w.mo && d <= w.end); if (!k) return null;
-    if (P.normal.some(([a, b]) => d >= a && d <= b)) return { txt: 'normal, ohne Defizit.' };
-    const r = P.weeks.flatMap(w => w.sessions).find(s => s.sport === 'race' && (s.km || P.carbWeeks.includes(k.w)) && diff(d, s.d) > 0 && diff(d, s.d) <= 2);
-    if (r) return { txt: 'kein Defizit, rund 500 g Kohlenhydrate.', carb: true };
-    // Mehr Essen gehört zum langen Lauf und zum Tag davor, auch wenn er verschoben ist.
-    const w = pd(d).getDay(), long = x => all().some(s => s.long && s.d === x && S.sessions[s.id]?.status !== 'skip');
-    const i = long(d) ? 0 : long(plus(d, 1)) ? 6 : k.sessions.some(s => s.long) && (w === 0 || (w === 6 && k.ph === 1)) ? 1 : w;
-    const [kc, pr, fat] = P.food[i];
-    return { i, kc: Math.round(kc * k.k / P.foodMean / 50) * 50, pr, fat };
-  }
-  function food(d) {
-    const f = target(d); if (!f) return '';
-    return `Essen: ${f.txt || `${n(f.kc)} kcal, ${f.pr} g Protein, ${Math.round((f.kc - f.pr * 4 - f.fat * 9) / 40) * 10} g Kohlenhydrate, mindestens 30 g Ballaststoffe`}`;
-  }
-  // Mahlzeiten am Tag d, folgt dem langen Lauf wie die Kalorien. null an Sondertagen, im Rennen und auf Reisen.
-  function menu(d) {
-    const f = target(d), w = pd(d).getDay(); if (!f || f.txt || P.races.some(r => r.d === d) || P.events.some(e => e.trip && d >= e.d && d <= e.e)) return null;
-    return P.meals.day[f.i === 1 && (w === 0 || w === 6) ? 5 : f.i];
-  }
-
   // ---------- Ansichten ----------
   const how = x => { const k = Object.keys(P.how).find(k => x.startsWith(k)); return k ? `<small>${esc(P.how[k])}</small>` : ''; };
   const unit = (s, log, extra) => {
     const st = log?.status, cls = `unit ${s.sport}${st ? ' ' + st : ''}${s.core || extra ? '' : ' opt'}`;
     const act = log ? (st === 'done' ? values(log) || 'erledigt' : 'ausgelassen') : '';
     const tip = s.lift && !extra ? '<p class="m">Schaffst du in allen Sätzen 10 saubere Wiederholungen, nimm die schwerere Kettlebell oder ein Band dazu. Geht das nicht, senk langsamer ab. Lass 1–2 Wiederholungen im Tank.</p>' : '';
-    const list = (s.steps || []).map(x => `<li>${nb(x)}${how(x)}</li>`).join(''), eat = !log && !extra && fuel(s), more = `${list ? `<ul>${list}</ul>${tip}` : ''}${!log && s.note ? `<p class="m">${esc(s.note)}</p>` : ''}${eat ? `<p class="m">Unterwegs: ${esc(eat.txt)}.</p>` : ''}`;
+    const list = (s.steps || []).map(x => `<li>${nb(x)}${how(x)}</li>`).join(''), more = `${list ? `<ul>${list}</ul>${tip}` : ''}${!log && s.note ? `<p class="m">${esc(s.note)}</p>` : ''}`;
     return `<div class="${cls}"><button data-log="${esc(s.id)}" aria-label="${esc(s.title)} ${st ? 'ändern' : 'eintragen'}">${st === 'done' ? '✓' : st === 'skip' ? '–' : ''}</button><div>${!extra && movable(s) ? `<button type="button" class="grip" data-grip="${esc(s.id)}" aria-label="${esc(s.title)} verschieben"><svg viewBox="0 0 16 24"><path d="M5 5h0M11 5h0M5 12h0M11 12h0M5 19h0M11 19h0"/></svg></button>` : ''}
       <div class="t">${esc(s.title)}${s.core || extra ? '' : ' <small>Kür</small>'}</div>${s.meta && !extra ? `<div class="m">${esc(s.meta)}</div>` : ''}
       ${log ? `<div class="a">${esc(act)}</div>` : ''}${log?.note ? `<div class="m">${esc(log.note)}</div>` : ''}
@@ -296,7 +252,7 @@
 
   const dayRow = (d, L, home) => {
     const t = today(), pl = all().filter(s => s.d === d), gone = all().filter(s => s.d0 === d && s.d !== d), ex = L.filter(s => s.d === d && !/^w\d\d-/.test(s.id));
-    return `<article class="day${d === t ? ' now' : ''}"${canDrop(d) ? ` data-day="${d}"` : ''}><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : `<p class="free">Frei${home ? '' : '. Spazieren gehen zählt.'}</p>`}${home ? '' : gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}${home ? '' : `<p class="eat">${food(d)}</p>`}${!home && d === t && menu(d) ? `<p class="eat">${menu(d).e.filter(x => x[0] !== 'Dazu').map(([a, b]) => `${a}: ${esc(b)}`).join('. ')}. <a href="#essen">Essensplan</a></p>` : ''}</div></article>`;
+    return `<article class="day${d === t ? ' now' : ''}"${canDrop(d) ? ` data-day="${d}"` : ''}><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : `<p class="free">Frei${home ? '' : '. Spazieren gehen zählt.'}</p>`}${home ? '' : gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}</div></article>`;
   };
   // Startseite (S.week 0): heute und die nächsten Tage, nichts Vergangenes. Das steht in der Historie unter „Fortschritt“. Sonst eine Kalenderwoche.
   function vWeek() {
@@ -319,20 +275,6 @@
       <section>${days}${add}</section>`;
   }
 
-  const bought = () => S.buy || S.checks.einkauf?.on || {};
-  function vFood() {
-    const t = today(), on = bought(), all = P.shop.flatMap(g => g[1]), got = all.filter(x => on[x[0]]).length;
-    const dl = e => `<dl class="meal">${e.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`;
-    const days = [...Array(7)].map((_, i) => { const d = plus(t, i), f = target(d), m = menu(d); if (!f) return '';
-      const sum = m ? `Geschätzt ${n(m.s[0])} kcal, ${m.s[1]} g Protein, ${m.s[2]} g Ballaststoffe.${f.kc - m.s[0] > 150 ? ` <b>Dein Ziel sind ${n(f.kc)} kcal:</b> mehr Reis, Brot oder Kartoffeln.` : ''}` : '';
-      return `<article class="day${i ? '' : ' now'}"><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${m ? dl(m.e) : `<p>${f.txt ? f.txt[0].toUpperCase() + f.txt.slice(1) : P.races.some(r => r.d === d) ? 'Renntag. Frühstück wie vor den langen Läufen, danach normal essen.' : 'Dienstreise. Iss zu jeder Mahlzeit Protein und Gemüse.'}${f.carb ? ' Reis, Nudeln, Kartoffeln und helles Brot statt Linsen und Vollkorn.' : f.txt && target(plus(d, 1))?.i === 0 ? ' Morgen ist langer Lauf: abends Nudeln, Reis oder Kartoffeln, keine Linsen und kein Chili.' : ''}</p>`}${sum ? `<p class="eat">${sum}</p>` : ''}</div></article>`; }).join('');
-    return `<section><h2>Jeden Tag</h2><p class="sub">Am Tag des langen Laufs gilt stattdessen, was dort steht.</p>${dl(P.meals.base)}</section>
-    <section><h2>Die nächsten sieben Tage</h2><p class="sub">Tausch die Tage, wie es dir passt. Reis und Nudeln sind roh gewogen, die Summen gelten für den ganzen Tag.</p><div style="margin-top:14px">${days}</div></section>
-    <section><div class="bar"><h2>Einkauf für eine Woche</h2>${got ? '<button data-clear>Neue Liste</button>' : ''}</div><p class="sub">${got ? `${got} von ${all.length} im Wagen.` : 'Tippen hakt ab.'} Vom Vorrat brauchst du nicht jede Woche alles.</p><p id="berr" role="alert"></p>
-      <div class="shop">${P.shop.map(([g, a]) => `<div><h3>${g}</h3>${a.map(([id, x]) => `<button data-buy="${id}" aria-pressed="${!!on[id]}"><i aria-hidden="true">${on[id] ? '✓' : ''}</i><span>${esc(x)}</span></button>`).join('')}</div>`).join('')}</div></section>
-    <section class="prose">${P.prose.food}</section>`;
-  }
-
   function vProg() {
     const t = today(), W = weights(), lw = W.at(-1), m = lw && mean7(lw.d), L = longest(plus(t, 1)), bc = bestCrawl(), nx = P.crawl?.find(c => c.m > bc), cw = curWeek(), tr = trend();
     let cd = 0, cn = 0; for (const k of P.weeks.slice(Math.max(0, cw - 4), cw)) { const c = coreOf(k, t); cd += c.done; cn += c.n; }
@@ -352,22 +294,23 @@
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
     ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
     <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
-    ${P.prose.fuel ? vFuel() : ''}
     <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
     <div class="two">${P.corridor ? `<section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>` : ''}
     <section><h2>Gefühl, 28 Tage</h2><p class="sub">Aus dem Morgencheck: hoch ist fit, halb ist müde, niedrig ist krank.</p><svg class="chart" data-c="body" height="90" role="img" aria-label="Gefühl der letzten 28 Tage"></svg></section></div>
-    ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b> Bleibt das zwei Wochen so, iss 300 kcal mehr.` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll beim Abnehmen gleich bleiben.</p>'}</section>` : ''}
+    ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b>` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll beim Abnehmen gleich bleiben.</p>'}</section>` : ''}
     ${P.checks.length ? `<section><h2>Termine und Prüfungen</h2><ul class="todo">${[...P.checks].sort((a, b) => a.d < b.d ? -1 : 1).map(c => { const auto = c.crawl ? bc >= c.crawl : c.run ? t >= c.d && longest(plus(c.d, 1)) >= c.run : false, ok = !!S.checks[c.id] || auto; return `<li class="${ok ? 'ok' : c.d < t ? 'late' : ''}"><button data-check="${c.id}" aria-pressed="${ok}" aria-label="${esc(c.t)} abhaken"${auto && !S.checks[c.id] ? ' disabled style="opacity:1"' : ''}>${ok ? '✓' : ''}</button><div><b>${dm(c.d)} ${esc(c.t)}</b>${c.x ? `<div class="sub" style="margin:0">${esc(c.x)}</div>` : ''}</div></li>`; }).join('')}</ul></section>` : ''}`;
   }
 
   // Die Ansicht „Plan“ besteht aus Abschnitten in P.prose.plan. Persönliche Texte stehen nur dort, nicht in diesem Code.
   function vPlan() {
     const cw = curWeek(), g = (k, key) => k.sessions.find(s => s.base.key === key)?.base;
-    const table = ([a, b]) => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th>${inPlan('bike') ? '<th>Rad</th>' : ''}${P.crawl ? '<th>Kraul am Stück</th>' : ''}<th>Schwerpunkt</th></tr></thead><tbody>${P.weeks.slice(a, b).map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a>, ab ${dm(k.mo)}</td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td>${inPlan('bike') ? `<td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td>` : ''}${P.crawl ? `<td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td>` : ''}<td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const table = L => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th>${inPlan('bike') ? '<th>Rad</th>' : ''}${P.crawl ? '<th>Kraul</th>' : ''}<th>Schwerpunkt</th></tr></thead><tbody>${L.map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr data-go="${k.w}" class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a> <small>${dm(k.mo)}</small></td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td>${inPlan('bike') ? `<td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td>` : ''}${P.crawl ? `<td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td>` : ''}<td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
     const events = () => `<ul>${P.events.map(e => `<li>${esc(e.n)}, ${span(e)}</li>`).join('')}</ul>`;
     const races = () => `<ul>${P.races.map(r => `<li${r.d < today() ? ' style="color:var(--mute)"' : ''}><b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}</li>`).join('')}</ul>`;
     const gym = L => L.map(([key, t]) => `<h3 style="margin-top:20px">${esc(t)}</h3><ul>${g(P.weeks[2], key).steps.map(x => `<li>${nb(x)}</li>`).join('')}</ul>`).join('');
-    return P.prose.plan.map(b => `<section${b.table ? '' : ' class="prose"'}>${b.html || `<h2>${esc(b.h)}</h2>${b.sub ? `<p class="sub">${esc(b.sub)}</p>` : ''}${b.table ? table(b.table) : b.events ? events() : b.races ? races() : b.gym ? gym(b.gym) : ''}`}</section>`).join('');
+    // Zuerst der Plan ab dieser Woche, dann die Rennen, Texte nur eingeklappt
+    const T = P.prose.plan, rest = b => P.weeks.slice(...b.table).filter(k => k.w >= cw), fold = (b, i) => { const [, h, x] = b.html?.match(/^\s*<h2>(.*?)<\/h2>([\s\S]*)$/) || ['', esc(b.h || 'Hinweise'), b.html || (b.events ? events() : b.gym ? gym(b.gym) : '')]; return `<details class="fold prose" data-o="plan-${i}"${S.open.has(`plan-${i}`) ? ' open' : ''}><summary>${h}</summary>${x}</details>`; };
+    return `${T.filter(b => b.table && rest(b).length).map(b => `<section><h2>${esc(b.h)}</h2>${table(rest(b))}</section>`).join('')}${T.some(b => b.races) ? `<section class="prose"><h2>Rennen</h2>${races()}</section>` : ''}<section>${T.map((b, i) => b.table || b.races ? '' : fold(b, i)).join('')}</section>`;
   }
 
   // ---------- Diagramme ----------
@@ -473,11 +416,11 @@
     $('#lead').textContent = nx ? (diff(t, nx.d) ? `${t > P.end ? `${P.goal} ist geschafft` : `Woche ${cw} von ${P.weeks.length}`}, noch ${diff(t, nx.d)} ${diff(t, nx.d) === 1 ? 'Tag' : 'Tage'} bis ${nx.short || nx.name}` : `Heute ist Renntag: ${nx.name}.`) : `${P.goal} ist geschafft.`;
     $('#state').textContent = { load: 'Deine Einträge werden geladen …', slow: 'Der Speicher auf diesem Gerät ist nicht erreichbar. Schließ andere Fenster der App und lade neu.', ok: '' }[S.conn];
     const a = document.activeElement, keep = a?.closest('#mc') && a.id, pos = keep && a.type === 'text' ? a.selectionStart : null; S.shown = t;
-    ro.disconnect(); v.innerHTML = { woche: vWeek, essen: vFood, fortschritt: vProg, plan: vPlan }[S.tab]();
+    ro.disconnect(); v.innerHTML = { woche: vWeek, fortschritt: vProg, plan: vPlan }[S.tab]();
     if (keep) { const e = document.getElementById(keep); e?.focus({ preventScroll: true }); if (e && pos !== null) e.setSelectionRange(pos, pos); }
     v.querySelectorAll('svg[data-c]').forEach(e => { draw(e); ro.observe(e); }); route(); ro.observe($('#route'));
   }
-  const go = tab => { S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(tab) && (tab !== 'essen' || P.meals) ? tab : 'woche'; render(); };
+  const go = tab => { S.tab = ['woche', 'fortschritt', 'plan'].includes(tab) ? tab : 'woche'; render(); };
 
   // ---------- Eingabe ----------
   const inp = (k, l, v, o = '') => `<label>${l}<input id="f-${k}" name="${k}" value="${esc(v ?? '')}" ${o || 'inputmode="decimal"'} autocomplete="off"></label>`;
@@ -498,7 +441,7 @@
     const v = vals || (old ? { ...old } : p ? { sport: p.sport, title: p.title, d: p.d <= t ? p.d : t, km: p.km, m: p.m, min: p.sport === 'gym' || p.sport === 'bike' ? p.min : null, lift: p.lift } : { sport: 'run', title: '', d: t });
     S.dlg = { kind: 'log', id };
     $('#form').innerHTML = `<h3 id="dt">${esc(p?.title || old?.title || 'Andere Einheit')}</h3><p class="sub" style="margin:0">${p?.crawl ? `Ziel: ${n(p.crawl)} m Kraul am Stück. ` : ''}${old?.src === 'garmin' ? 'Aus Garmin übernommen.' : p ? 'Die Planwerte stehen schon drin, passe sie an.' : ''}</p>
-      <div class="f">${p ? '' : sel('sport', 'Sportart', v.sport, USED.some(u => u[0] === v.sport) ? USED : [...USED, [v.sport, SPORT[v.sport]]]) + inp('title', 'Name', v.title, 'placeholder="z. B. Parkrun"')}<label class="wide">Datum<input id="f-d" name="d" type="date" value="${esc(v.d)}"></label>${FIELDS[v.sport](v)}${v.carb || v.gut || (p ? p.long || p.key === 'bikel' || p.sport === 'race' : v.sport === 'run' || v.sport === 'bike') ? inp('carb', 'Gegessen (g Kohlenhydrate)', v.carb) + sel('gut', 'Magen', v.gut, [['', '–'], ['gut', 'gut'], ['mittel', 'mittel'], ['schlecht', 'schlecht']]) : ''}
+      <div class="f">${p ? '' : sel('sport', 'Sportart', v.sport, USED.some(u => u[0] === v.sport) ? USED : [...USED, [v.sport, SPORT[v.sport]]]) + inp('title', 'Name', v.title, 'placeholder="z. B. Parkrun"')}<label class="wide">Datum<input id="f-d" name="d" type="date" value="${esc(v.d)}"></label>${FIELDS[v.sport](v)}
       <div class="wide">${sel('feel', 'Wie war es?', v.feel, [['', '–'], ['locker', 'locker'], ['genau richtig', 'genau richtig'], ['hart', 'hart']])}</div><label class="wide">Notiz<textarea id="f-note" name="note" rows="2">${esc(v.note)}</textarea></label></div>
       <div id="err" role="alert"></div><div class="acts"><button class="main" value="done">Erledigt</button>${p ? '<button value="skip">Ausgelassen</button>' : ''}${old ? '<button type="button" class="text" data-del>Löschen</button>' : ''}<button type="button" class="text" data-close>Abbrechen</button></div>`;
     S.dlg.sport = v.sport; if (!$('#dlg').open) $('#dlg').showModal();
@@ -518,14 +461,6 @@
   const close = () => { S.dlg = null; $('#dlg').close(); };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== ''));
   let busy = false;
-  // Einkaufsliste: Tippen im Laden geht schneller als Speichern. S.buy hält den neuesten Stand, gespeichert wird immer der letzte.
-  async function saveBuy(on) {
-    const say = x => { const e = $('#berr'); if (e) e.textContent = x; };
-    if (!db || S.conn !== 'ok') return say('Speichern geht gerade nicht. Versuch es gleich noch einmal.');
-    const run = !S.buy; S.buy = on; render(); if (!run) return;
-    try { let last; while (last !== S.buy) { last = S.buy; await db.doc('checks/einkauf').set({ on: last }); } S.checks.einkauf = { on: last }; S.buy = null; render(); }
-    catch (e) { S.buy = null; render(); say(`Nicht gespeichert (${e?.code || 'Fehler'}). Versuch es noch einmal.`); }
-  }
   async function write(fn, el) {
     const err = el || $('#err') || {}; if (busy) return false;
     if (!db || S.conn !== 'ok') { err.textContent = 'Speichern geht gerade nicht. Deine Eingaben bleiben hier stehen, versuch es gleich noch einmal.'; return false; }
@@ -533,8 +468,8 @@
     try { await fn(); return true; } catch (e) { err.textContent = `Nicht gespeichert (${e?.code || 'Fehler'}). Versuch es noch einmal.`; return false; }
     finally { busy = false; document.querySelectorAll('#form button, #mc button').forEach(b => b.disabled = false); }
   }
-  const LIM = { kg: [20, 400], km: [0.1, 400], m: [10, 10000], crawl: [10, 5000], hr: [40, 230], fat: [3, 70], reps: [1, 50], carb: [0, 900] };
-  const LAB = { kg: 'Gewicht', km: 'Strecke', m: 'Meter', crawl: 'Kraul am Stück', hr: 'Puls', fat: 'Körperfett', reps: 'Wiederholungen', carb: 'Kohlenhydrate', min: 'Dauer' };
+  const LIM = { kg: [20, 400], km: [0.1, 400], m: [10, 10000], crawl: [10, 5000], hr: [40, 230], fat: [3, 70], reps: [1, 50] };
+  const LAB = { kg: 'Gewicht', km: 'Strecke', m: 'Meter', crawl: 'Kraul am Stück', hr: 'Puls', fat: 'Körperfett', reps: 'Wiederholungen', min: 'Dauer' };
 
   // ---------- Verschieben ----------
   // Meldung am unteren Rand. back: vorheriger Stand der verschobenen Einheiten für „Rückgängig“
@@ -585,8 +520,8 @@
     if (f.cmin?.trim()) { o.cmin = mins(f.cmin); if (!o.crawl || !(o.cmin > 0 && o.cmin < 300) || (o.min && o.cmin > o.min)) { err.textContent = 'Zeit für Kraul am Stück: bitte mit Strecke, als mm:ss und nicht länger als die ganze Einheit.'; return; } }
     if (o.crawl && o.m && o.crawl > o.m) { err.textContent = 'Kraul am Stück kann nicht länger sein als die ganze Einheit.'; return; }
     const p = planned(D.id), old = S.sessions[D.id] || {}, sport = p?.sport || f.sport || old.sport;
-    const keep = clean({ src: old.src, hrmax: old.hrmax, gid: old.gid, hr: f.hr === undefined ? old.hr : null });
-    const rec = act === 'skip' ? { d: p.d, sport, title: p.title, status: 'skip', ...clean({ note: f.note.trim() }) } : clean({ ...keep, d: f.d, sport, title: p?.title || f.title?.trim() || SPORT[sport], status: 'done', ...o, lift: o.kg ? f.lift : '', gut: f.gut, feel: f.feel, note: f.note.trim() });
+    const keep = clean({ src: old.src, hrmax: old.hrmax, gid: old.gid, carb: old.carb, gut: old.gut, hr: f.hr === undefined ? old.hr : null });
+    const rec = act === 'skip' ? { d: p.d, sport, title: p.title, status: 'skip', ...clean({ note: f.note.trim() }) } : clean({ ...keep, d: f.d, sport, title: p?.title || f.title?.trim() || SPORT[sport], status: 'done', ...o, lift: o.kg ? f.lift : '', feel: f.feel, note: f.note.trim() });
     if (await write(() => db.doc('sessions/' + (D.id || `x-${Date.now()}`)).set(rec))) close();
   });
   $('#form').addEventListener('change', e => { const id = S.dlg?.id; if (e.target.id === 'f-all') return openMove(id, e.target.checked); if (e.target.name === 'sport') openLog(id, { ...formVals() }); });
@@ -602,7 +537,7 @@
   // Bleibt die Seite über Nacht offen, zeigt sie am Morgen den neuen Tag
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.shown !== today()) { S.week = 0; S.mc = null; render(); } });
   document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-new],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-buy],[data-clear],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-new],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
     if ('move' in d) openMove(d.move);
     else if ('grip' in d) { if (!dragged) openMove(d.grip); dragged = false; }
     else if ('back' in d) { const B = S.back; if (B && await write(async () => { for (const [id, o] of B) await putMove(id, o); })) toast('Wieder am alten Tag'); }
@@ -620,7 +555,6 @@
     else if ('zoom' in d) { S.zoom = !S.zoom; render(); } else if ('more' in d) { S.more += 30; render(); }
     else if ('close' in d) close();
     else if ('del' in d) { if (b.textContent === 'Löschen') { b.textContent = 'Wirklich löschen?'; b.style.color = 'var(--bad)'; } else { const id = S.dlg.id; if (await write(() => db.doc('sessions/' + id).delete())) close(); } }
-    else if ('buy' in d || 'clear' in d) { const on = 'clear' in d ? {} : { ...bought() }; if ('buy' in d) on[d.buy] ? delete on[d.buy] : on[d.buy] = true; await saveBuy(on); }
     else if ('check' in d) { const ref = db && db.doc('checks/' + d.check); await write(() => S.checks[d.check] ? ref.delete() : ref.set({ d: today() })); }
   });
   document.addEventListener('change', e => { if (e.target.id === 'filter') { S.filter = e.target.value; render(); } });
@@ -629,7 +563,7 @@
 
   // ---------- Start ----------
   function start() {
-    S.week = 0; S.tab = ['woche', 'essen', 'fortschritt', 'plan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
+    S.week = 0; S.tab = ['woche', 'fortschritt', 'plan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
     db = window.DB; const fresh = new Set(); let q = 0; const later = () => { if (!q) q = setTimeout(() => { q = 0; render(); }); };
     for (const c of ['sessions', 'days', 'checks', 'moves']) db.collection(c).onSnapshot(s => { S[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (c === 'moves' || c === 'sessions') applyMoves(); fresh.add(c); if (fresh.size === 4) S.conn = 'ok'; later(); }, () => { S.conn = 'slow'; later(); });
   }
