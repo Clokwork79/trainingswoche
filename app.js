@@ -407,7 +407,7 @@
 
   function route() {
     const el = $('#route'), W = el.clientWidth, pad = Math.max(24, (W - 1080) / 2 + 40); if (W < 50) return;
-    const X = d => pad + (W - 2 * pad) * Math.min(1, Math.max(0, diff(P.start, d) / diff(P.start, P.end))), t = today(), me = X(t), nx = P.races.find(r => r.d >= t), small = W < 640;
+    const X = d => pad + (W - 2 * pad) * Math.min(1, Math.max(0, diff(P.start, d) / diff(P.start, P.lineEnd || P.end))), t = today(), me = X(t), nx = P.races.find(r => r.d >= t), small = W < 640;
     const say = S.conn === 'load' ? '' : coachToday().say, bw = say.length * 7.1 + 28, mw = 116, mx = Math.min(W - mw - 8, Math.max(8, me - 40)), right = mx + mw + bw + 16 < W, up = say && !right && mx - bw - 8 < 6, y = up ? 146 : 108;
     // Privates bleibt leise: blasse Marken auf der Linie, kleine Namen darüber. Was keinen Platz hat, steht als nächster Termin unten.
     const rows = [[], []], next = P.events.find(e => (e.e || e.d) >= t), named = new Set();
@@ -417,12 +417,12 @@
       if (!small) for (const m of [a + 8 - w / 2, a - 8, a + w / 2 - 4, (a + b) / 2]) { const l = m - w / 2, r = m + w / 2; if (r > W || (l < mx + mw && r > mx)) continue; k = rows.findIndex(q => q.every(([u, v]) => r < u || l > v)); if (k >= 0) { c = m; rows[k].push([l, r]); if (k) { const s = Math.max(a, c); rows[0].push([s - 2, s + 2]); } named.add(e); break; } }
       return `<g class="pv"><title>${esc(e.n)}, ${span(e)}</title>${e.e ? `<path d="M${a} ${y + 6}H${b}" stroke-width="9" stroke-linecap="round"/>` : `<circle cx="${a}" cy="${y + 6}" r="4.5"/>`}${k > 0 ? `<path d="M${Math.max(a, c)} ${y - 1}V${y - 23}" stroke-width="1"/>` : ''}${k < 0 ? '' : `<text x="${c}" y="${y - 10 - k * 17}" text-anchor="middle">${esc(e.short)}</text>`}</g>`;
     }).join('');
-    // „Heute“ nimmt den ersten freien Platz am Punkt, ohne Rennnamen oder Linien zu kreuzen. Ist nichts frei, steht es in einer vierten Reihe.
+    // „Heute“ nimmt den ersten freien Platz am Punkt, ohne Rennnamen oder Linien zu kreuzen. Ist nichts frei, steht es in einer eigenen Reihe darunter.
     const hw = small ? 36 : 80, fit = l => Math.max(4, Math.min(W - hw - 4, l)), lab = P.races.map(r => { const x = X(r.d), v = small && r.dx || 0; return { k: r.row, x, l: v + x + 2 - r.short.length * 6.9 - (small ? 0 : 36), r: v + x + 12 }; });
     const off = q => me < q.l || me > q.r, free = (l, k) => lab.every(q => q.k === k ? q.r < l || q.l > l + hw : q.k < k ? off(q) : q.x < l - 3 || q.x > l + hw);
-    let hk = 3, hl = fit(me - hw / 2);
-    out: for (const k of [0, 1, 2]) for (const m of [me - 5, me + 14, me - hw / 2, me + 5 - hw]) if (free(fit(m), k)) { hk = k; hl = fit(m); break out; }
-    const more = 26 * (Math.max(hk, ...lab.map(q => q.k)) - 1), now = `${hk < 3 || lab.every(off) ? `<path class="nl" d="M${me} ${y + 6}V${y + 22 + hk * 26}" stroke="#fff" opacity=".35"/>` : ''}<text class="nw" x="${hl}" y="${y + 36 + hk * 26}">Heute${small ? '' : ` <tspan class="dt">${dm(t)}</tspan>`}</text>`;
+    const last = Math.max(2, ...lab.map(q => q.k)) + 1; let hk = last, hl = fit(me - hw / 2);
+    out: for (let k = 0; k < last; k++) for (const m of [me - 5, me + 14, me - hw / 2, me + 5 - hw]) if (free(fit(m), k)) { hk = k; hl = fit(m); break out; }
+    const more = 26 * (Math.max(hk, ...lab.map(q => q.k)) - 1), now = `${hk < last || lab.every(off) ? `<path class="nl" d="M${me} ${y + 6}V${y + 22 + hk * 26}" stroke="#fff" opacity=".35"/>` : ''}<text class="nw" x="${hl}" y="${y + 36 + hk * 26}">Heute${small ? '' : ` <tspan class="dt">${dm(t)}</tspan>`}</text>`;
     const foot = next && !named.has(next) ? `Privat: ${next.n}, ${span(next)}` : '', H = y + (foot ? 112 : 90) + more;
     el.style.height = H + 'px';
     const wave = (yy, a) => { let p = `M0 ${yy}`; for (let x = 0; x < W; x += 48) p += `q12 ${-a} 24 0t24 0`; return p; };
@@ -430,7 +430,8 @@
     el.innerHTML = `<path d="M0 ${y - 22}C${W * .12} ${y - 62} ${W * .24} ${y - 50} ${W * .36} ${y - 26}S${W * .62} ${y - 74} ${W * .78} ${y - 40}S${W * .94} ${y - 56} ${W} ${y - 34}V${H}H0Z" fill="#fff" opacity=".1"/><path d="M0 ${y - 8}C${W * .2} ${y - 34} ${W * .3} ${y - 10} ${W * .5} ${y - 16}S${W * .8} ${y - 36} ${W} ${y - 10}V${H}H0Z" fill="#fff" opacity=".1"/>
       <path d="${wave(y, 7)}V${H}H0Z" fill="var(--deep)"/><path d="M${pad} ${y + 6}H${W - pad}" stroke="#fff" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round" opacity=".7"/><path d="M${pad} ${y + 6}H${me}" stroke="#ff9a5c" stroke-width="5" stroke-linecap="round"/>
       ${priv}${now}${foot ? `<text class="pf" x="${$('#lead').getBoundingClientRect().left - el.getBoundingClientRect().left}" y="${y + 88 + more}">${esc(foot)}</text>` : ''}
-      ${P.races.map(r => { const x = X(r.d), yy = y + 36 + 26 * r.row, on = r === nx; return `<path d="M${x} ${y + 6}V${yy - 14}" stroke="#fff" opacity=".35"/><circle cx="${x}" cy="${y + 6}" r="${on ? 9 : 7}" fill="${on ? '#ff9a5c' : r.d < t ? '#9fd6a4' : '#fff'}" stroke="var(--deep)" stroke-width="3"/><text x="${x + 7 + (small && r.dx || 0)}" y="${yy}" text-anchor="end">${r.short}${small ? '' : ` <tspan class="dt">${dm(r.d)}</tspan>`}</text>`; }).join('')}
+      ${P.races.map(r => `<path d="M${X(r.d)} ${y + 6}V${y + 22 + 26 * r.row}" stroke="#fff" opacity=".35"/>`).join('')}
+      ${P.races.map(r => { const x = X(r.d), yy = y + 36 + 26 * r.row, on = r === nx; return `<circle cx="${x}" cy="${y + 6}" r="${on ? 9 : 7}" fill="${on ? '#ff9a5c' : r.d < t ? '#9fd6a4' : '#fff'}" stroke="var(--deep)" stroke-width="3"/><text x="${x + 7 + (small && r.dx || 0)}" y="${yy}" text-anchor="end" stroke="var(--deep)" stroke-width="6" stroke-linejoin="round" paint-order="stroke">${r.short}${small ? '' : ` <tspan class="dt">${r.ca ? 'ca. ' : ''}${dm(r.d)}</tspan>`}</text>`; }).join('')}
       ${say ? (() => { const c = mx + mw / 2 - 6, bx = up ? Math.min(W - bw - 8, Math.max(8, c - bw / 2)) : right ? mx + mw + 8 : mx - bw - 8, by = up ? y - 128 : y - 82; return `<path d="${up ? `M${c - 8} ${by + 32}h16l-8 11Z` : right ? `M${bx + 2} ${by + 12}l-11 9 11 5Z` : `M${bx + bw - 2} ${by + 12}l11 9-11 5Z`}" fill="#fff"/><rect x="${bx}" y="${by}" width="${bw}" height="34" rx="10" fill="#fff"/><text x="${bx + bw / 2}" y="${by + 23}" text-anchor="middle" style="fill:#10242e;font-size:17px">${esc(say)}</text>`; })() : ''}
       <g id="me" class="live">${mascotSVG('coach').replace('<svg ', `<svg x="${mx}" y="${y - 90}" width="${mw}" height="95" preserveAspectRatio="xMidYMax meet" `)}</g>`;
   }
@@ -440,7 +441,7 @@
   function render() {
     const cw = curWeek(), t = today(), nx = P.races.find(r => r.d >= t), v = $('#view');
     document.querySelectorAll('nav a').forEach(a => a.hash === '#' + S.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-    $('#lead').textContent = nx ? (diff(t, nx.d) ? `Woche ${cw} von ${P.weeks.length}. Noch ${diff(t, nx.d)} Tage bis ${nx.name}.` : `Heute ist Renntag: ${nx.name}.`) : `${P.goal} ist geschafft.`;
+    $('#lead').textContent = nx ? (diff(t, nx.d) ? `${t > P.end ? `${P.goal} ist geschafft` : `Woche ${cw} von ${P.weeks.length}`}. Noch ${diff(t, nx.d)} Tage bis ${nx.name}.` : `Heute ist Renntag: ${nx.name}.`) : `${P.goal} ist geschafft.`;
     $('#state').textContent = { load: 'Deine Einträge werden geladen …', slow: 'Der Speicher auf diesem Gerät ist nicht erreichbar. Schließ andere Fenster der App und lade neu.', ok: '' }[S.conn];
     const a = document.activeElement, keep = a?.closest('#mc') && a.id, pos = keep && a.type === 'text' ? a.selectionStart : null; S.shown = t;
     ro.disconnect(); v.innerHTML = { woche: vWeek, essen: vFood, fortschritt: vProg, plan: vPlan }[S.tab]();
