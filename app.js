@@ -559,7 +559,22 @@
   });
   document.addEventListener('change', e => { if (e.target.id === 'filter') { S.filter = e.target.value; render(); } });
   document.addEventListener('toggle', e => { const id = e.target.dataset?.o; if (id) e.target.open ? S.open.add(id) : S.open.delete(id); }, true);
-  addEventListener('hashchange', () => go(location.hash.slice(1)));
+  addEventListener('hashchange', () => { go(location.hash.slice(1)); const y = $('.hero').offsetHeight; if (scrollY > y) scrollTo({ top: y, behavior: 'instant' }); });
+
+  // Wischen wechselt den Tab. Nicht am Bildschirmrand (dort liegt die Zurück-Geste), nicht am Griff, in Feldern, Fenstern oder breiten Tabellen.
+  const TABS = ['woche', 'fortschritt', 'plan'];
+  let sw = null;
+  document.addEventListener('touchstart', e => {
+    const t = e.touches[0], el = e.target, box = el.closest?.('.scroll');
+    sw = e.touches.length > 1 || S.drag || t.clientX < 24 || t.clientX > innerWidth - 24 || el.closest?.('dialog,[data-grip],input,select,textarea,#toast') || (box && box.scrollWidth > box.clientWidth + 1) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp };
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { sw = null; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const a = sw, t = e.changedTouches[0]; sw = null; if (!a || S.drag || e.touches.length) return;
+    const dx = t.clientX - a.x, dy = t.clientY - a.y, to = TABS[TABS.indexOf(S.tab) + (dx < 0 ? 1 : -1)];
+    if (!to || Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy) || e.timeStamp - a.at > 700) return;
+    location.hash = to; const v = $('#view'); if (!matchMedia('(prefers-reduced-motion:reduce)').matches) v.animate([{ transform: `translateX(${dx < 0 ? 40 : -40}px)`, opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  }, { passive: true });
 
   // ---------- Start ----------
   function start() {

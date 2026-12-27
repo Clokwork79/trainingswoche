@@ -183,3 +183,4 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 #toast small{display:block;font-weight:500;font-size:14px}#toast button{background:none;color:inherit;text-decoration:underline;padding:0;flex:none}
 .fold{border-top:1px solid var(--line);padding:4px 0}.fold>summary{font-family:var(--head);font-size:20px;font-weight:600;color:var(--ink);padding:10px 0;width:auto}.fold ul{font-size:16px}.tab tr[data-go]{cursor:pointer}
 .tab td:not(:last-child){white-space:nowrap}.tab small{color:var(--mute);font-size:13px;margin-left:3px}
+html,body{overscroll-behavior-x:none}
