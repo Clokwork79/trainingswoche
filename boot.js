@@ -43,8 +43,10 @@
       <div class="acts"><button data-k="json">JSON exportieren</button><button data-k="csv">CSV exportieren</button><button data-k="pick">Sicherung einlesen</button></div><input id="k-f" type="file" accept=".json,application/json" hidden>
       <div id="k-m" role="status">${msg}</div>
       ${alone ? '' : `<h4>Auf den Startbildschirm</h4>${prompt ? '<div class="acts"><button data-k="install">Hinzufügen</button></div>' : `<p class="sub">${iOS ? 'In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.' : 'Im Browsermenü „Zum Startbildschirm hinzufügen“ oder „App installieren“ wählen.'}</p>`}`}
+      ${st.auth ? `<details id="k-p"><summary>Passwort ändern</summary><form id="newpw" class="login"><input type="email" name="email" autocomplete="username" readonly hidden><label>Neues Passwort<input name="a" type="password" autocomplete="new-password"></label><label>Noch einmal<input name="b" type="password" autocomplete="new-password"></label><button>Passwort speichern</button><div id="perr" role="alert"></div></form></details>` : ''}
       <div class="acts end"><button data-k="close" class="main">Schließen</button><button data-k="out" class="text">Abmelden</button></div></div>`;
     if (!$('#konto').open) $('#konto').showModal();
+    T.email().then(m => { const i = $('#newpw [name=email]'); if (i) i.value = m; }).catch(() => { });
   }
   const say = h => { msg = h; const e = $('#k-m'); if (e) e.innerHTML = h; };
 
@@ -87,6 +89,11 @@
     e.target.value = '';
   });
   document.addEventListener('submit', async e => {
+    if (e.target.id === 'newpw') {
+      e.preventDefault(); const f = e.target, b = f.querySelector('button'), err = $('#perr'), a = f.elements.a.value; err.className = 'err';
+      if (a.length < 10) { err.textContent = 'Nimm mindestens zehn Zeichen.'; return; } if (a !== f.elements.b.value) { err.textContent = 'Die beiden Eingaben sind nicht gleich.'; return; }
+      b.disabled = true; err.textContent = ''; try { await T.setPassword(a); f.elements.a.value = f.elements.b.value = ''; err.className = ''; err.textContent = 'Geändert. Auf anderen Geräten meldest du dich mit dem neuen Passwort an.'; } catch (x) { err.textContent = x.message; } b.disabled = false; return;
+    }
     if (e.target.id !== 'login') return; e.preventDefault(); const f = e.target, b = f.querySelector('button'), err = $('#lerr'), v = Object.fromEntries(new FormData(f)); err.textContent = ''; b.disabled = true; b.textContent = 'Moment …';
     try { await T.signIn(v.email.trim(), v.password); f.reset(); if ($('#konto').open) konto(); go(); } catch (x) { err.textContent = x.message; }
     b.disabled = false; b.textContent = 'Anmelden';

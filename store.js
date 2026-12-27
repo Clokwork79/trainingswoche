@@ -142,6 +142,13 @@
     if (uid && data.user.id !== uid) { await sb.auth.signOut({ scope: 'local' }); throw new Error('Das ist ein anderes Konto. Melde dich hier erst ab.'); }
     st.auth = true; if (!uid) await load(data.user.id); await sync();
   }
+  // Neues Passwort für das angemeldete Konto. Andere Geräte müssen sich danach neu anmelden.
+  async function setPassword(password) {
+    const { error } = await sb.auth.updateUser({ password }); if (!error) return;
+    const c = error.code || '';
+    throw new Error(c === 'same_password' ? 'Das ist schon dein jetziges Passwort. Damit kannst du dich anmelden.' : c === 'weak_password' ? 'Das Passwort ist zu einfach. Nimm ein längeres.' : !error.status ? 'Keine Verbindung. Versuch es gleich noch einmal.' : `Nicht geändert (${c || error.status}: ${error.message}).`);
+  }
+  const email = async () => (await sb.auth.getSession()).data?.session?.user?.email || '';
   async function signOut() {
     await sync(); if (st.pending) throw new Error(`${st.pending} ${st.pending === 1 ? 'Eintrag ist' : 'Einträge sind'} noch nicht übertragen. Abmelden geht erst danach, sonst geht etwas verloren.`);
     const name = 'tw-' + uid; await sb.auth.signOut({ scope: 'local' }); uid = null; idb.close(); localStorage.removeItem('tw-user'); await new Promise(r => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = r; });
@@ -150,7 +157,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   setInterval(() => { if (!document.hidden) sync(); }, 30000);
 
-  window.STORE = { st, signIn, signOut, sync, exportAll, csv, parse, importFile, verify, client: sb, onStatus: f => { on.status.add(f); f(st); }, onPlan: f => on.plan.add(f), get plan() { return plan; }, get ready() { return !!uid; }, get asked() { return planned; }, get lastExport() { return mem.get('checks/export')?.data.d; },
+  window.STORE = { st, signIn, signOut, setPassword, email, sync, exportAll, csv, parse, importFile, verify, client: sb, onStatus: f => { on.status.add(f); f(st); }, onPlan: f => on.plan.add(f), get plan() { return plan; }, get ready() { return !!uid; }, get asked() { return planned; }, get lastExport() { return mem.get('checks/export')?.data.d; },
     seen() { st.notes = []; status(); return setMeta('notes', []); },
     async resume() { const id = localStorage.getItem('tw-user'); if (id) await load(id); return !!id; } };
 }

@@ -177,5 +177,5 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 #acct.ok::before{background:#9fd6a4}#acct.warn::before{background:#ffc46b}#acct.bad::before{background:#ff8d83}
 #note:empty{display:none}#note p{background:light-dark(#fff1d6,#35290f);border-radius:10px;padding:10px 14px;margin-bottom:14px}#note button{min-height:0;padding:0 4px}
 .start{max-width:420px}.start .acts,.start .login{margin-top:18px}
-.login{display:grid;gap:14px}.login label{display:grid;gap:4px;font-size:15px;color:var(--mute)}#lerr,.err{color:var(--bad);font-weight:600}#lerr:empty{display:none}
+.login{display:grid;gap:14px}.login label{display:grid;gap:4px;font-size:15px;color:var(--mute)}#lerr,.err{color:var(--bad);font-weight:600}#lerr:empty,#perr:empty{display:none}#newpw{margin-top:10px}#perr{font-weight:600}
 .k{padding:20px;display:grid;gap:12px}.k h4{font:600 20px/1.1 var(--head);margin:10px 0 0}.k .sub{margin:0}.k .end{margin-top:10px}#k-m:empty{display:none}#k-m .acts{margin-top:10px}
