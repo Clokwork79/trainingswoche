@@ -1,7 +1,7 @@
 // App-Logik. Der Plan (window.PLAN) kommt nach dem Login aus der Datenbank, die Einträge über store.js (window.DB).
-//   sessions/<id>  Einheit { d, sport, title, status: done|skip, km, min, m, crawl, cmin (min für crawl), carb (g gesamt), gut: gut|mittel|schlecht, hr, lift, kg, reps, feel, note, src, by: 'woche' (über „Woche passt nicht“ gestrichen) }
+//   sessions/<id>  Einheit { d, sport, title, status: done|skip, km, min, m, crawl, cmin (min für crawl), carb (g gesamt), gut: gut|mittel|schlecht, hr, lift, kg, reps, note, src, by: 'woche' (über „Woche passt nicht“ gestrichen) }, feel nur in alten Einträgen
 //                  id = Plan-id oder x-<zeit> für eigene Einheiten
-//   days/<datum>   Morgencheck { fit: fit|müde|krank, kg, fat (Prozent), note }
+//   days/<datum>   Morgenwerte { kg, fat (Prozent), note }, fit nur in alten Einträgen
 //   checks/<id>    abgehakte Prüfung { d }; checks/export der letzte Export { d }
 //   moves/<id>     Abweichung vom Plan { d: neuer Tag, a: [Anpassungen: cap, short, away], km, by: 'woche' }. s.d0 und s.base sind die geplante Fassung
 // In diesem Code stehen keine persönlichen Werte. Was zu einer Person gehört, steht im Plan.
@@ -183,7 +183,7 @@
     if (!$('#dlg').open) $('#dlg').showModal();
   }
 
-  const values = s => [s.km && `${n1(s.km)} km`, s.m && `${n(s.m)} m`, s.min && dur(s.min), isRun(s) && s.min && `${pace(s.min / s.km)}/km`, s.sport === 'swim' && s.m && s.min && `${pace(s.min / s.m * 100)}/100 m`, s.crawl && `${n(s.crawl)} m Kraul am Stück${s.cmin ? ` in ${pace(s.cmin)}` : ''}`, s.lift && s.kg && `${s.lift} ${n1(s.kg)} kg${s.reps ? ` × ${s.reps}` : ''}`, s.hr && `Ø ${s.hr} bpm`, s.feel].filter(Boolean).join(', ');
+  const values = s => [s.km && `${n1(s.km)} km`, s.m && `${n(s.m)} m`, s.min && dur(s.min), isRun(s) && s.min && `${pace(s.min / s.km)}/km`, s.sport === 'swim' && s.m && s.min && `${pace(s.min / s.m * 100)}/100 m`, s.crawl && `${n(s.crawl)} m Kraul am Stück${s.cmin ? ` in ${pace(s.cmin)}` : ''}`, s.lift && s.kg && `${s.lift} ${n1(s.kg)} kg${s.reps ? ` × ${s.reps}` : ''}`, s.hr && `Ø ${s.hr} bpm`].filter(Boolean).join(', ');
 
   function tips() {
     const t = today(), out = [];
@@ -201,55 +201,34 @@
   }
 
   // ---------- Heute-Karte ----------
-  // Tagesform aus dem Morgencheck. F: 0 normal, 1 heute müde, 2 den zweiten Tag müde
-  function readiness() {
-    const t = today(), v = S.days[t] || {}, F = v.fit !== 'müde' ? 0 : S.days[plus(t, -1)]?.fit === 'müde' ? 2 : 1, why = F ? [F === 2 ? 'den zweiten Tag müde' : 'du bist müde'] : [];
-    return { on: !!(v.fit || v.kg || v.fat), fit: v.fit, ill: v.fit === 'krank', F, why };
+  // Vorschlag für eine offene Einheit: { s, a: [Anpassungen], km, k: Grund }. Nur der lange Lauf wird gekürzt, wenn der Sprung zu groß ist.
+  function advise(s) {
+    if (S.moves[s.id]?.a?.length || s.sport !== 'run' || !s.long) return { s };
+    const L = longest(s.d); return L && s.km > L * 1.1 + 0.25 ? { s, k: 'cap', a: ['cap'], km: Math.round(L * 11) / 10 } : { s };
   }
-  // Vorschlag für eine offene Einheit: { s, act: skip|move, a: [Anpassungen], km, k: Grund, text }
-  function advise(s, R) {
-    if (S.moves[s.id]?.a?.length && !R.ill) return { s };
-    if (s.sport === 'race') return { s, text: R.ill ? 'Mit Fieber oder Infekt startest du nicht.' : '' };
-    if (R.ill) return { s, act: 'skip', text: 'fällt heute aus' };
-    if (s.sport === 'yoga') return { s };
-    const to = (k, ...a) => ({ s, k, a });
-    if (!s.core && R.F) return { s, act: 'skip', text: 'Kür, heute weglassen' };
-    if (s.key === 'swimk') return { s, text: R.F === 2 ? 'Geh hin, aber schwimm nur, was sich gut anfühlt.' : '' };
-    if (s.sport === 'run') {
-      if (R.F === 2 && s.long && movable(s)) return { s, act: 'move', text: 'auf einen anderen Tag schieben' };
-      if (R.F === 2) return to('', 'short');
-      const L = s.long && longest(s.d); if (L && s.km > L * 1.1 + 0.25) return { ...to('cap', 'cap'), km: Math.round(L * 11) / 10 };
-    }
-    if (s.sport === 'bike' && R.F === 2) return s.km && movable(s) ? { s, act: 'move', text: 'auf einen anderen Tag schieben' } : to('', 'short');
-    if ((s.sport === 'swim' || s.sport === 'gym') && R.F === 2) return to('', 'short');
-    return { s };
-  }
-  const ASK = 'Wie geht’s dir heute?';
   function coachToday() {
-    const t = today(), R = readiness(), td = all().filter(s => s.d === t), open = td.filter(s => !S.sessions[s.id]), rows = open.map(s => advise(s, R)), ch = rows.filter(r => r.act === 'skip' || r.a?.length), ready = done().some(s => s.d === t), race = open.some(s => s.sport === 'race');
-    const say = race ? (R.ill ? 'Heute nicht starten!' : 'Renntag, viel Spaß!') : R.ill ? 'Heute Pause, werd gesund!' : !open.length ? (ready ? 'Stark, fertig für heute!' : ev(t) ? 'Viel Spaß heute!' : 'Heute ist frei.') : R.F === 2 ? 'Heute weniger.' : R.F ? 'Heute locker bleiben.' : ch.length ? 'Heute etwas kürzer.' : R.fit ? 'Grünes Licht, los geht’s!' : R.on ? 'Notiert, danke!' : ASK;
-    const txt = R.ill ? 'Kein Training. Mit Fieber, Husten oder Gliederschmerzen wartest du, bis alles weg ist, und steigst dann locker ein. Bei Schnupfen ohne Fieber ist Spazieren okay. Bei Brustschmerz, Herzstolpern oder Atemnot gehst du sofort zum Arzt.'
-      : [race && R.F ? 'Müde vor dem Rennen ist normal, oft sind es die Nerven. Starte ruhig und laufe nach Gefühl.' : R.F === 2 ? 'Das spricht für Erholung. Ein ausgeruhter Tag bringt dir mehr als ein erzwungener.' : R.F ? 'Ein müder Tag ändert den Plan nicht. Bleib locker und lass die Kür weg. Bist du morgen noch müde, kürzen wir.' : '', ch.some(r => r.k === 'cap') ? `Dein längster Lauf der letzten 30 Tage waren ${n1(longest(t))} km, mehr als 10 % Sprung erhöht das Verletzungsrisiko.` : ''].filter(Boolean).join(' ');
-    return { R, open, rows, ch, say, txt, ready };
+    const t = today(), open = all().filter(s => s.d === t && !S.sessions[s.id]), rows = open.map(advise), ch = rows.filter(r => r.a), ready = done().some(s => s.d === t);
+    const say = open.some(s => s.sport === 'race') ? 'Renntag, viel Spaß!' : !open.length ? (ready ? 'Stark, fertig für heute!' : ev(t) ? 'Viel Spaß heute!' : 'Heute ist frei.') : ch.length ? 'Heute etwas kürzer.' : 'Los geht’s!';
+    const txt = ch.length ? `Dein längster Lauf der letzten 30 Tage waren ${n1(longest(t))} km, mehr als 10 % Sprung erhöht das Verletzungsrisiko.` : '';
+    return { rows, ch, say, txt, ready };
   }
-  // Morgencheck auf der Karte. S.mc: null zu, {} zum Ändern offen, sonst ungespeicherte Eingaben
+  // Gewicht und Körperfett auf der Karte, nur mit P.corridor. S.mc: null zu, {} zum Ändern offen, sonst ungespeicherte Eingaben
   function checkForm(v, saved) {
-    const m = S.mc && ('kg' in S.mc || 'fit' in S.mc) ? S.mc : { fit: v.fit, kg: de(v.kg), fat: de(v.fat) };
-    return `<form id="mc" novalidate><div class="how"><span id="c-l">Wie fühlst du dich?</span><div role="radiogroup" aria-labelledby="c-l">${[['fit', 'good'], ['müde', 'warn'], ['krank', 'bad']].map(([x, c]) => `<label style="--k:var(--${c})"><input type="radio" id="c-${c}" name="fit" value="${x}"${m.fit === x ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div></div>
-      ${(P.corridor ? [['kg', 'Gewicht (kg)'], ['fat', 'Körperfett (%)']] : []).map(([k, l]) => `<label>${l}<input id="c-${k}" name="${k}" value="${esc(m[k])}" inputmode="decimal" autocomplete="off"></label>`).join('')}
-      <div class="go${saved || !P.corridor ? ' wide' : ''}"><button class="main">Speichern</button>${saved ? '<button type="button" data-mc>Abbrechen</button>' : ''}</div><div id="merr" role="alert"></div></form>`;
+    const m = S.mc && 'kg' in S.mc ? S.mc : { kg: de(v.kg), fat: de(v.fat) };
+    return `<form id="mc" novalidate>${[['kg', 'Gewicht (kg)'], ['fat', 'Körperfett (%)']].map(([k, l]) => `<label>${l}<input id="c-${k}" name="${k}" value="${esc(m[k])}" inputmode="decimal" autocomplete="off"></label>`).join('')}
+      <div class="go${saved ? ' wide' : ''}"><button class="main">Speichern</button>${saved ? '<button type="button" data-mc>Abbrechen</button>' : ''}</div><div id="merr" role="alert"></div></form>`;
   }
   function cardToday() {
-    const t = today(), c = coachToday(), v = S.days[t] || {}, mv = c.rows.filter(r => r.act === 'move'), first = c.rows[0];
-    const dl = [['Gefühl', v.fit], ['Gewicht', v.kg && `${n(v.kg, 1)} kg`], ['Körperfett', v.fat && `${n(v.fat, 1)} %`]].filter(x => x[1]), form = !c.R.on || S.mc;
-    const fig = c.R.ill ? 'yoga' : first ? (first.a ? adapt(first.s, first).sport : first.s.sport) : c.ready ? 'race' : 'yoga';
-    const hint = s => { const r = c.rows.find(r => r.s.id === s.id); if (!r) return ''; const x = r.a && adapt(r.s, r), p = x ? `${x.title !== r.s.title ? `${x.title}, ` : ''}${x.meta}` : r.text; return p ? `<p class="adv">${r.a || r.act ? '→ ' : ''}${esc(p)}</p>` : ''; };
+    const t = today(), c = coachToday(), v = S.days[t] || {}, first = c.rows[0];
+    const dl = [['Gewicht', v.kg && `${n(v.kg, 1)} kg`], ['Körperfett', v.fat && `${n(v.fat, 1)} %`]].filter(x => x[1]), on = !!dl.length, form = P.corridor && (!on || S.mc);
+    const fig = first ? (first.a ? adapt(first.s, first).sport : first.s.sport) : c.ready ? 'race' : 'yoga';
+    const hint = s => { const r = c.rows.find(r => r.s.id === s.id); if (!r) return ''; const x = r.a && adapt(r.s, r), p = x && `${x.title !== r.s.title ? `${x.title}, ` : ''}${x.meta}`; return p ? `<p class="adv">→ ${esc(p)}</p>` : ''; };
     const td = all().filter(s => s.d === t), ex = logs().filter(s => s.d === t && !/^w\d\d-/.test(s.id));
     return `<section class="today"${canDrop(t) ? ` data-day="${t}"` : ''}><h2>Heute, ${wd(t)}</h2><span class="fig live" aria-hidden="true">${mascotSVG(fig)}</span>
-      ${form ? checkForm(v, c.R.on) : `<div class="vals"><dl>${dl.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><button data-mc>Ändern</button></div>`}
+      ${form ? checkForm(v, on) : !on ? '' : `<div class="vals"><dl>${dl.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><button data-mc>Ändern</button></div>`}
       ${c.txt ? `<p class="sub">${esc(c.txt)}</p>` : ''}
       <div class="do">${ev(t) ? `<p><b>${esc(ev(t).t)}</b></p>` : ''}${td.map(s => unit(s, S.sessions[s.id]) + hint(s)).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${td.length || ex.length ? '' : '<p class="sub">Heute steht kein Training an.</p>'}${offers(t)}</div>
-      <div class="acts">${c.ch.length ? `<button class="${form ? '' : 'main'}" data-accept>Vorschlag übernehmen</button>` : ''}${mv.map(r => `<button class="${c.ch.length || form ? '' : 'main'}" data-move="${esc(r.s.id)}">${short(r.s)} verschieben</button>`).join('')}<button data-add="${t}">+ Hinzufügen</button></div><div id="cerr" role="alert"></div></section>`;
+      <div class="acts">${c.ch.length ? `<button class="${form ? '' : 'main'}" data-accept>Vorschlag übernehmen</button>` : ''}<button data-add="${t}">+ Hinzufügen</button></div><div id="cerr" role="alert"></div></section>`;
 
   }
 
@@ -325,7 +304,6 @@
     ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
     <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.slice(0, cw + 4).map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
     <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
-    <section><h2>Gefühl, 28 Tage</h2><p class="sub">Aus dem Morgencheck: hoch ist fit, halb ist müde, niedrig ist krank.</p><svg class="chart" data-c="body" height="90" role="img" aria-label="Gefühl der letzten 28 Tage"></svg></section>
     ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b>` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll gleich bleiben.</p>'}</section>` : ''}`;
   }
 
@@ -356,7 +334,7 @@
   // Morgenwerte für einen früheren Tag nachtragen oder ändern. Leere Felder löschen den Wert.
   function openDay(d) {
     const v = S.days[d] || {}; S.dlg = { kind: 'day' };
-    $('#form').innerHTML = `<h3 id="dt">Werte nachtragen</h3><div class="f"><label class="wide">Tag<input id="f-d" name="d" type="date" max="${today()}" value="${esc(d)}"></label>${inp('kg', 'Gewicht (kg)', de(v.kg))}${inp('fat', 'Körperfett (%)', de(v.fat))}<div class="wide">${sel('fit', 'Gefühl', v.fit, [['', '–'], ['fit', 'fit'], ['müde', 'müde'], ['krank', 'krank']])}</div></div>
+    $('#form').innerHTML = `<h3 id="dt">Werte nachtragen</h3><div class="f"><label class="wide">Tag<input id="f-d" name="d" type="date" max="${today()}" value="${esc(d)}"></label>${inp('kg', 'Gewicht (kg)', de(v.kg))}${inp('fat', 'Körperfett (%)', de(v.fat))}</div>
       <div id="err" role="alert"></div><div class="acts"><button class="main" value="day">Speichern</button><button type="button" class="text" data-close>Abbrechen</button></div>`;
     if (!$('#dlg').open) $('#dlg').showModal();
   }
@@ -421,12 +399,6 @@
       const D = done(), c = curWeek(), first = plus(P.start, -28), N = Math.max(12, c + 4 + 1), g = Math.min(64, (W - 26) / N), rows = [...Array(N)].map((_, i) => { const a = plus(first, i * 7), b = plus(a, 6); return { a, v: ['swim', 'bike', 'run', 'gym'].map(s => D.filter(x => (x.sport === s || (s === 'run' && x.sport === 'race')) && x.d >= a && x.d <= b).reduce((t, x) => t + (x.min || 0), 0) / 60) }; });
       const mx = Math.max(4, ...rows.map(r => r.v.reduce((a, b) => a + b))), Y = v => 16 + (H - 40) * (1 - v / mx), st = mx > 8 ? 4 : mx > 4 ? 2 : 1; let o = ''; for (let v = st; v <= mx; v += st) o += `<line x1="26" x2="${26 + N * g}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v) + 4}">${v} h</text>`;
       let last = -99; rows.forEach((r, i) => { let s = 0; const x = 30 + i * g; r.v.forEach((v, j) => { if (v) o += `<rect x="${x}" width="${g - 5}" y="${Y(s + v)}" height="${Y(s) - Y(s + v)}" fill="var(--${['swim', 'bike', 'run', 'gym'][j]})"/>`; s += v; }); if (x - last > 44) { o += `<text x="${x}" y="${H - 6}">${dm(r.a)}</text>`; last = x; } });
-      return o;
-    },
-    body(W, H) {
-      const t = today(), g = W / 28; let o = `<line x1="0" x2="${W}" y1="64" y2="64" stroke="var(--line)"/>`;
-      for (let i = 0; i < 28; i++) { const d = plus(t, i - 27), h = { fit: 42, müde: 22, krank: 8 }[S.days[d]?.fit], x = i * g;
-        if (h) o += `<rect x="${x}" width="${g - 2}" y="${64 - h}" height="${h}" fill="var(--${h > 40 ? 'good' : h > 20 ? 'warn' : 'bad'})"/>`; if (i % 7 === 6) o += `<text x="${x + g}" y="${H - 6}" text-anchor="end">${dm(d)}</text>`; }
       return o;
     }
   };
@@ -504,7 +476,7 @@
     S.dlg = { kind: 'log', id };
     $('#form').innerHTML = `<h3 id="dt">${esc(p?.title || old?.title || 'Andere Einheit')}</h3><p class="sub" style="margin:0">${p?.crawl ? `Ziel: ${n(p.crawl)} m Kraul am Stück. ` : ''}${old?.src === 'garmin' ? 'Aus Garmin übernommen.' : p ? 'Die Planwerte stehen schon drin, passe sie an.' : ''}</p>
       <div class="f">${p ? '' : sel('sport', 'Sportart', v.sport, USED.some(u => u[0] === v.sport) ? USED : [...USED, [v.sport, SPORT[v.sport]]]) + inp('title', 'Name', v.title, 'placeholder="z. B. Parkrun"')}<label class="wide">Datum<input id="f-d" name="d" type="date" value="${esc(v.d)}"></label>${FIELDS[v.sport](v)}
-      <div class="wide">${sel('feel', 'Wie war es?', v.feel, [['', '–'], ['locker', 'locker'], ['genau richtig', 'genau richtig'], ['hart', 'hart']])}</div><label class="wide">Notiz<textarea id="f-note" name="note" rows="2">${esc(v.note)}</textarea></label></div>
+      <label class="wide">Notiz<textarea id="f-note" name="note" rows="2">${esc(v.note)}</textarea></label></div>
       <div id="err" role="alert"></div><div class="acts"><button class="main" value="done">Erledigt</button>${p ? '<button value="skip">Ausgelassen</button>' : ''}${old ? '<button type="button" class="text" data-del>Löschen</button>' : ''}<button type="button" class="text" data-close>Abbrechen</button></div>`;
     S.dlg.sport = v.sport; if (!$('#dlg').open) $('#dlg').showModal();
   }
@@ -602,9 +574,9 @@
       const id = `x-${Date.now()}`; if (await write(() => db.doc('sessions/' + id).set({ d: f.d, sport: o.sport, title: o.title, status: 'done', ...x }))) { close(); toast(`${o.title}: eingetragen für ${wd(f.d)}`); } return;
     }
     if (S.dlg?.kind === 'day') {
-      const f = formVals(), err = $('#err'), o = clean({ fit: f.fit }); err.textContent = ''; if (!f.d || f.d > today()) { err.textContent = 'Bitte einen Tag bis heute wählen.'; return; }
+      const f = formVals(), err = $('#err'), o = {}; err.textContent = ''; if (!f.d || f.d > today()) { err.textContent = 'Bitte einen Tag bis heute wählen.'; return; }
       for (const k of ['kg', 'fat']) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#f-' + k).focus(); return; } o[k] = v; }
-      const { fit, kg, fat, ...rest } = S.days[f.d] || {}, rec = { ...rest, ...o }, had = !!S.days[f.d]; if (!Object.keys(rec).length && !had) { err.textContent = 'Trag mindestens einen Wert ein.'; return; }
+      const { kg, fat, ...rest } = S.days[f.d] || {}, rec = { ...rest, ...o }, had = !!S.days[f.d]; if (!Object.keys(rec).length && !had) { err.textContent = 'Trag mindestens einen Wert ein.'; return; }
       if (await write(() => Object.keys(rec).length ? db.doc('days/' + f.d).set(rec) : db.doc('days/' + f.d).delete())) { close(); toast(`Gespeichert für ${wd(f.d)}`); } return;
     }
     if (S.dlg?.kind !== 'log') return; const f = formVals(), D = S.dlg, act = e.submitter?.value || 'done', err = $('#err'), o = {}; err.textContent = '';
@@ -614,8 +586,8 @@
     if (f.cmin?.trim()) { o.cmin = mins(f.cmin); if (!o.crawl || !(o.cmin > 0 && o.cmin < 300) || (o.min && o.cmin > o.min)) { err.textContent = 'Zeit für Kraul am Stück: bitte mit Strecke, als mm:ss und nicht länger als die ganze Einheit.'; return; } }
     if (o.crawl && o.m && o.crawl > o.m) { err.textContent = 'Kraul am Stück kann nicht länger sein als die ganze Einheit.'; return; }
     const p = planned(D.id), old = S.sessions[D.id] || {}, sport = p?.sport || f.sport || old.sport;
-    const keep = clean({ src: old.src, hrmax: old.hrmax, gid: old.gid, carb: old.carb, gut: old.gut, hr: f.hr === undefined ? old.hr : null });
-    const rec = act === 'skip' ? { d: p.d, sport, title: p.title, status: 'skip', ...clean({ note: f.note.trim() }) } : clean({ ...keep, d: f.d, sport, title: p?.title || f.title?.trim() || SPORT[sport], status: 'done', ...o, lift: o.kg ? f.lift : '', feel: f.feel, note: f.note.trim() });
+    const keep = clean({ src: old.src, hrmax: old.hrmax, gid: old.gid, carb: old.carb, gut: old.gut, feel: old.feel, hr: f.hr === undefined ? old.hr : null });
+    const rec = act === 'skip' ? { d: p.d, sport, title: p.title, status: 'skip', ...clean({ note: f.note.trim() }) } : clean({ ...keep, d: f.d, sport, title: p?.title || f.title?.trim() || SPORT[sport], status: 'done', ...o, lift: o.kg ? f.lift : '', note: f.note.trim() });
     if (await write(() => db.doc('sessions/' + (D.id || `x-${Date.now()}`)).set(rec))) close();
   });
   $('#form').addEventListener('change', e => { const id = S.dlg?.id;
@@ -624,10 +596,10 @@
   $('#dlg').addEventListener('close', () => { S.dlg = null; });
   document.addEventListener('input', e => { const f = e.target.closest?.('#mc'); if (f) S.mc = Object.fromEntries(new FormData(f)); });
   document.addEventListener('submit', async e => {
-    if (e.target.id !== 'mc') return; e.preventDefault(); const t = today(), f = Object.fromEntries(new FormData(e.target)), o = clean({ fit: f.fit }), err = $('#merr'); err.textContent = '';
+    if (e.target.id !== 'mc') return; e.preventDefault(); const t = today(), f = Object.fromEntries(new FormData(e.target)), o = {}, err = $('#merr'); err.textContent = '';
     for (const k of ['kg', 'fat']) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#c-' + k).focus(); return; } o[k] = v; }
     if (!Object.keys(o).length) { err.textContent = 'Trag mindestens einen Wert ein.'; return; }
-    const { fit, kg, fat, ...rest } = S.days[t] || {}, rec = { ...rest, ...o };
+    const { kg, fat, ...rest } = S.days[t] || {}, rec = { ...rest, ...o };
     if (await write(() => db.doc('days/' + t).set(rec), err)) { S.days[t] = rec; S.mc = null; render(); }
   });
   // Bleibt die Seite über Nacht offen, zeigt sie am Morgen den neuen Tag
@@ -647,7 +619,7 @@
     else if ('why' in d) openWeek(S.dlg.w, d.why);
     else if ('fixgo' in d) { const F = [...document.querySelectorAll('#form [data-fix]:checked')].map(i => ({ s: planned(i.dataset.fix), act: i.dataset.act })); if (await write(async () => { for (const { s, act } of F) await (act === 'skip' ? db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip', by: 'woche' }) : putMove(s.id, { ...S.moves[s.id], a: [act], by: 'woche' })); })) close(); }
     else if ('undo' in d) { const U = weekUndo(P.weeks[S.dlg.w - 1]); if (await write(async () => { for (const s of U) { if (S.sessions[s.id]?.by === 'woche') await db.doc('sessions/' + s.id).delete(); if (S.moves[s.id]?.by === 'woche') await putMove(s.id, { d: S.moves[s.id].d }); } })) close(); }
-    else if ('accept' in d) await write(async () => { for (const r of coachToday().ch) await (r.act === 'skip' ? db.doc('sessions/' + r.s.id).set({ d: r.s.d, sport: r.s.sport, title: r.s.title, status: 'skip' }) : putMove(r.s.id, { ...S.moves[r.s.id], a: r.a, km: r.km })); }, $('#cerr'));
+    else if ('accept' in d) await write(async () => { for (const r of coachToday().ch) await putMove(r.s.id, { ...S.moves[r.s.id], a: r.a, km: r.km }); }, $('#cerr'));
     else if ('reset' in d) await write(() => putMove(d.reset, { d: S.moves[d.reset]?.d }), $('#cerr'));
     else if ('skip' in d) { const G = moveGroup(); if (await write(async () => { for (const s of G) await (s.own ? db.doc('moves/' + s.id).delete() : db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip' })); })) close(); }
     else if ('log' in d) openLog(d.log); else if ('mc' in d) { S.mc = S.mc ? null : {}; render(); }
