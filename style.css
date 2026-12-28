@@ -196,3 +196,12 @@ html,body{overscroll-behavior-x:none}
 .races{list-style:none;padding:0!important}.races li{border-top:1px solid var(--line)}.races button{width:100%;min-height:48px;background:none;border:0;border-radius:0;padding:8px 24px 8px 0;text-align:left;font-weight:400;color:inherit;position:relative}.races button::after{content:"›";position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--swim);font-size:22px}.races small{display:block;color:var(--warn);font-size:14px}
 .info{margin:0;display:grid;gap:10px}.info dt{color:var(--mute);font-size:14px}.info dd{margin:0}
 #note button.main{display:block;min-height:40px;padding:6px 16px;margin-top:8px}
+
+/* Tabs Rennen und Termine */
+@media(max-width:600px){nav .in{gap:2px}nav a{flex:1 1 auto;max-width:none}}
+.card{background:var(--soft);border-radius:16px;padding:16px 18px}.card h2{margin:0 0 12px}.card .sub{margin:0}
+.races .r{padding:12px 0}
+.dates h3{margin-top:26px}.dates .todo{margin-top:6px}.dates .ev{align-items:center}.dates .ev i{width:12px;height:12px;border-radius:50%;background:var(--mute);justify-self:center}.dates .ev small{display:block;color:var(--mute);font-size:15px}
+.est .big{margin-top:14px;font-family:var(--head);font-weight:600;font-size:24px}.est .big b{font-size:60px;line-height:1;color:var(--hot)}
+.est .chart{margin-top:16px}.est td small{display:block;margin:0;padding:0;color:var(--mute)}.est tr.sub td{border:0;padding-top:0;color:var(--mute);font-size:14px}.est h3{margin-top:24px}
+.ref{display:grid;grid-template-columns:repeat(4,auto);gap:8px 14px;margin:8px 0}.ref dt{color:var(--mute);font-size:14px}.ref dd{margin:0;font-family:var(--head);font-weight:700;font-size:22px}

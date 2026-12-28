@@ -128,13 +128,20 @@
     const v = { swim: sw || E.plan.swim, bike: bk || E.plan.bike, run: rn || E.plan.run }, a = v.swim, b = a + E.t1 + v.bike, c = b + E.t2 + v.run;
     return { v, real: { swim: !!sw, bike: !!bk, run: !!rn }, at: [a, b, c], air: [a, b, c].map((x, i) => Math.round(E.lim[i] - x)) };
   }
+  // Schätzung des Coachs aus P.course.est: swim, bike, run, total je [gut, Schätzung, vorsichtig] in Minuten, dazu stand, ref (Prognosen der Uhr) und why
+  const hm = m => `${Math.floor(Math.round(m) / 60)}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+  const est = () => { const v = course().v, E = P.course, e = E.est || Object.fromEntries(['swim', 'bike', 'run'].map(s => [s, [v[s], v[s], v[s]]])), at = i => { const a = e.swim[i], b = a + E.t1 + e.bike[i]; return [a, b, b + E.t2 + e.run[i]]; }; return { ...e, at: at(1), worst: at(2)[2], total: e.total || [at(0)[2], at(1)[2], at(2)[2]] }; };
   function vCourse() {
-    const K = course(), hm = m => `${Math.floor(Math.round(m) / 60)}:${String(Math.round(m) % 60).padStart(2, '0')} h`;
-    const cell = (i, sp, l, d) => `<div><dt>${l}</dt><dd${K.air[i] < 0 ? ' style="color:var(--bad)"' : ''}>${K.air[i] < 0 ? '−' : ''}${Math.abs(K.air[i])} <small>min</small></dd><p>${d} in ${hm(K.v[sp])}, ${K.real[sp] ? 'aus deinen Einträgen' : 'angenommen'}</p></div>`;
-    return `<section><h2>Kurs auf ${esc(P.goal)}</h2><p class="sub">So viel Luft bleibt dir bis zum Zeitlimit, wenn das Rennen heute wäre. Kein Ziel, nur ein Blick darauf, wo es eng wird.</p>
+    const E = P.course, X = est(), K = course(), over = Math.round(X.worst - E.lim[2]);
+    const row = (sp, name, km, a, lim) => `<tr><td><b>${name}</b><small>${km}</small></td><td><b>${hm(a[1])}</b></td><td>${hm(a[0])}–${hm(a[2])}</td><td${lim < 0 ? ' style="color:var(--bad)"' : ''}>${Math.round(lim)} min</td></tr>${sp && K.real[sp] ? `<tr class="sub"><td colspan="4">Nach deinen letzten Einträgen: ${hm(K.v[sp])} h</td></tr>` : ''}`;
+    return `<section class="est"><h2>Kurs auf ${esc(P.goal)}</h2><p class="sub">Meine Schätzung${X.stand ? ` vom ${dm(X.stand)}` : ''}, wenn der Plan bis dahin klappt. Kein Ziel.</p>
+      <p class="big"><b>${hm(X.total[1])}</b> Stunden</p><p>Wahrscheinlich zwischen ${hm(X.total[0])} und ${hm(X.total[2])} h, das Zeitlimit sind ${hm(E.lim[2])} h.</p>
       <svg class="chart" data-c="course" height="78" role="img" aria-label="Geschätzter Rennverlauf mit den drei Zeitlimits"></svg>
-      <dl class="nums" style="margin-top:14px">${cell(0, 'swim', 'Luft nach dem Schwimmen', '1,9 km')}${cell(1, 'bike', 'Luft nach dem Rad', '90 km')}${cell(2, 'run', 'Luft im Ziel', '21,1 km')}</dl>
-      <p class="sub" style="margin-top:14px">${Object.values(K.real).every(Boolean) ? '' : 'Blasse Balken sind Annahmen. Mit deinen Werten rechnet die App, sobald du 400 m Kraul am Stück mit Zeit, eine Radfahrt über 30 km oder einen Lauf über 8 km eingetragen hast. '}Der Lauf ist 10 % langsamer gerechnet als deine lockeren Läufe, dazu kommen ${P.course.t1 + P.course.t2} Minuten für beide Wechsel. ${esc(P.prose.limits)}</p></section>`;
+      <table class="tab"><thead><tr><th></th><th>Schätzung</th><th>Spanne</th><th>Luft zum Limit</th></tr></thead><tbody>${row('swim', 'Schwimmen', '1,9 km', X.swim, E.lim[0] - X.at[0])}${row('bike', 'Rad', '90 km', X.bike, E.lim[1] - X.at[1])}${row('run', 'Lauf', '21,1 km', X.run, E.lim[2] - X.at[2])}</tbody></table>
+      <p class="sub">Dazu kommen ${E.t1 + E.t2} Minuten für die Wechsel. Läuft es überall vorsichtig, wären es ${hm(X.worst)} h, ${Math.abs(over)} Minuten ${over > 0 ? 'über' : 'unter'} dem Limit. ${esc(P.prose.limits)}</p>
+      ${X.hist?.length > 1 ? `<p>Bisherige Schätzungen: ${X.hist.slice(-5).map(([d, m]) => `${hm(m)} h (${dm(d)})`).join(', ')}</p>` : ''}
+      ${X.ref ? `<h3>${esc(X.ref.t)}</h3><dl class="ref">${X.ref.v.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>${X.ref.x ? `<p class="sub">${esc(X.ref.x)}</p>` : ''}` : ''}
+      ${X.why ? `<details class="fold prose" data-o="est"${S.open.has('est') ? ' open' : ''}><summary>So komme ich darauf</summary><ul>${X.why.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul></details>` : ''}</section>`;
   }
 
   // ---------- Woche passt nicht ----------
@@ -285,7 +292,7 @@
       const cov = new Set(coachToday().rows.map(r => r.k).filter(Boolean));
       const next = [...Array(9)].map((_, i) => plus(t, i + 1)).filter(d => d <= P.end), head = d => { const w = weekAt(d); return w && (d === next[0] || d === w.mo) ? `<header class="wk"><h3>Woche ${w.w}: ${esc(w.name)}</h3></header>` : ''; };
       const due = soon();
-      return `${cardToday()}${due.length ? `<section class="soon"><h2>Nicht vergessen</h2><ul class="todo">${due.slice(0, 3).map(c => checkItem(c, true)).join('')}</ul>${due.length > 3 ? `<p class="sub">${due.length - 3} weitere unter <a href="#fortschritt">Fortschritt</a>.</p>` : ''}</section>` : ''}<section><div class="bar"><h2>Die nächsten Tage</h2>${nav}</div>
+      return `${cardToday()}${due.length ? `<section class="soon"><h2>Nicht vergessen</h2><ul class="todo">${due.slice(0, 3).map(c => checkItem(c, true)).join('')}</ul>${due.length > 3 ? `<p class="sub">${due.length - 3} weitere unter <a href="#termine">Termine</a>.</p>` : ''}</section>` : ''}<section><div class="bar"><h2>Die nächsten Tage</h2>${nav}</div>
         <ul class="tips">${tips().filter(x => x[0] && !cov.has(x[2])).map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul></section>
         <section>${next.map(d => head(d) + dayRow(d, L, true)).join('')}${bad ? `<div class="bar" style="border-top:1px solid var(--line);padding-top:14px">${bad}</div>` : ''}</section>`;
     }
@@ -312,14 +319,12 @@
     ${rk ? cardRecap(rk) : ''}
     <section><div class="bar"><h2>Historie</h2><button data-add="${t}">+ Hinzufügen</button><select id="filter" aria-label="Sportart filtern" style="width:auto"><option value="">Alle Sportarten</option>${USED.map(([a, b]) => `<option value="${a}"${S.filter === a ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
       ${R.length ? `<table class="log" id="log"><thead><tr><th>Datum</th><th>Einheit</th><th></th></tr></thead><tbody>${R.slice(0, S.more).map(s => `<tr><td>${WD[pd(s.d).getDay()]} ${dm(s.d)}</td><td><b>${esc(s.title)}</b><br>${s.open ? `<span style="color:var(--warn)">noch nichts eingetragen</span>${s.mv ? `<div class="lk"><button class="mv" data-move="${esc(s.id)}" aria-label="${esc(s.title)} verschieben">Verschieben</button></div>` : ''}` : s.status === 'skip' ? 'ausgelassen' : esc(values(s))}${s.note ? `<br><span style="color:var(--mute)">${esc(s.note)}</span>` : ''}</td><td><button data-log="${esc(s.id)}">${s.open ? 'Eintragen' : 'Ändern'}</button></td></tr>`).join('')}</tbody></table>${R.length > S.more ? '<button data-more style="margin-top:12px">Mehr anzeigen</button>' : ''}` : '<p class="sub">Noch keine Einträge.</p>'}</section>
-    ${P.course && t <= P.end ? vCourse() : ''}
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
     ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
     <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.slice(0, cw + 4).map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
     <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
     <section><h2>Gefühl, 28 Tage</h2><p class="sub">Aus dem Morgencheck: hoch ist fit, halb ist müde, niedrig ist krank.</p><svg class="chart" data-c="body" height="90" role="img" aria-label="Gefühl der letzten 28 Tage"></svg></section>
-    ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b>` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll gleich bleiben.</p>'}</section>` : ''}
-    ${P.checks.length ? `<section><h2>Termine und Prüfungen</h2><ul class="todo">${checks().map(c => checkItem(c)).join('')}</ul></section>` : ''}`;
+    ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b>` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll gleich bleiben.</p>'}</section>` : ''}`;
   }
 
   // Rennen: reg ist true oder die Kennung des Hakens, der die Anmeldung bestätigt. info: [[Überschrift, Text], …]
@@ -329,9 +334,22 @@
     $('#form').innerHTML = `<h3 id="dt">${esc(title)}</h3>${html}<div class="acts"><button type="button" class="main" data-close>Schließen</button></div>`;
     if (!$('#dlg').open) $('#dlg').showModal();
   }
-  function openRace(r) {
-    const n = diff(today(), r.d), e = entry(r), L = [['Termin', `${r.ca ? 'voraussichtlich ' : ''}${wd(r.d)}${n > 1 ? `, noch ${n} Tage` : n === 1 ? ', morgen' : n === 0 ? ', heute' : ''}`], ...(e === null ? [] : [['Anmeldung', e ? 'angemeldet' : 'noch nicht angemeldet']]), ...r.info];
-    openInfo(r.name, `<dl class="info">${L.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`);
+  const raceInfo = r => { const n = diff(today(), r.d), e = entry(r), L = [['Termin', `${r.ca ? 'voraussichtlich ' : ''}${wd(r.d)}${n > 1 ? `, noch ${n} Tage` : n === 1 ? ', morgen' : n === 0 ? ', heute' : ''}`], ...(e === null ? [] : [['Anmeldung', e ? 'angemeldet' : 'noch nicht angemeldet']]), ...(r.info || [])]; return `<dl class="info">${L.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`; };
+  const openRace = r => openInfo(r.name, raceInfo(r));
+  // Tab „Rennen“: das nächste ausführlich, dann alle, dann der Kurs auf das Hauptrennen
+  function vRaces() {
+    const t = today(), next = P.races.find(r => r.d >= t);
+    return `${next ? `<section class="card"><p class="sub">Als Nächstes</p><h2>${esc(next.name)}</h2>${raceInfo(next)}</section>` : ''}
+      <section><h2>Alle Rennen</h2><ul class="races">${P.races.map((r, i) => { const x = `<b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}`; return `<li${r.d < t ? ' style="opacity:.6"' : ''}>${r.info ? `<button data-race="${i}">${x}${entry(r) === false ? '<small>noch nicht angemeldet</small>' : ''}</button>` : `<div class="r">${x}</div>`}</li>`; }).join('')}</ul></section>
+      ${P.course && t <= P.end ? vCourse() : ''}`;
+  }
+  // Tab „Termine“: Fristen, Prüfungen und private Termine nach Monat, Erledigtes eingeklappt
+  function vDates() {
+    const t = today(), all = checks(), done = all.filter(c => checkState(c).ok), mon = d => pd(d).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const L = [...all.filter(c => !checkState(c).ok).map(c => ({ d: c.d, h: checkItem(c, true) })), ...P.events.filter(e => (e.e || e.d) >= t).map(e => ({ d: e.d, h: `<li class="ev"><i aria-hidden="true"></i><div>${esc(e.n)}<small>${span(e)}</small></div></li>` }))].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+    const G = []; for (const x of L) { const m = mon(x.d); if (G.at(-1)?.m !== m) G.push({ m, h: '' }); G.at(-1).h += x.h; }
+    return `<section class="dates"><h2>Termine</h2><p class="sub">Mit Kästchen zum Abhaken, mit Punkt privat.</p>${G.map(g => `<h3>${g.m}</h3><ul class="todo">${g.h}</ul>`).join('') || '<p>Gerade steht nichts an.</p>'}
+      ${done.length ? `<details class="fold" data-o="dates-done"${S.open.has('dates-done') ? ' open' : ''}><summary>Erledigt (${done.length})</summary><ul class="todo">${done.map(c => checkItem(c)).join('')}</ul></details>` : ''}</section>`;
   }
   // Morgenwerte für einen früheren Tag nachtragen oder ändern. Leere Felder löschen den Wert.
   function openDay(d) {
@@ -345,12 +363,10 @@
   function vPlan() {
     const cw = curWeek(), g = (k, key) => k.sessions.find(s => s.base.key === key)?.base;
     const table = L => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th>${inPlan('bike') ? '<th>Rad</th>' : ''}${P.crawl ? '<th>Kraul</th>' : ''}<th>Schwerpunkt</th></tr></thead><tbody>${L.map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr data-go="${k.w}" class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a> <small>${dm(k.mo)}</small></td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td>${inPlan('bike') ? `<td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td>` : ''}${P.crawl ? `<td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td>` : ''}<td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
-    const events = () => `<ul>${P.events.map(e => `<li>${esc(e.n)}, ${span(e)}</li>`).join('')}</ul>`;
-    const races = () => `<ul class="races">${P.races.map((r, i) => { const x = `<b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}`; return `<li${r.d < today() ? ' style="opacity:.6"' : ''}>${r.info ? `<button data-race="${i}">${x}${entry(r) === false ? '<small>noch nicht angemeldet</small>' : ''}</button>` : x}</li>`; }).join('')}</ul>`;
     const gym = L => L.map(([key, t]) => `<h3 style="margin-top:20px">${esc(t)}</h3><ul>${g(P.weeks[2], key).steps.map(x => `<li>${nb(x)}</li>`).join('')}</ul>`).join('');
     // Zuerst der Plan ab dieser Woche, dann die Rennen, Texte nur eingeklappt
-    const T = P.prose.plan, rest = b => P.weeks.slice(...b.table).filter(k => k.w >= cw), fold = (b, i) => { const [, h, x] = b.html?.match(/^\s*<h2>(.*?)<\/h2>([\s\S]*)$/) || ['', esc(b.h || 'Hinweise'), b.html || (b.events ? events() : b.gym ? gym(b.gym) : '')]; return `<details class="fold prose" data-o="plan-${i}"${S.open.has(`plan-${i}`) ? ' open' : ''}><summary>${h}</summary>${x}</details>`; };
-    return `${T.filter(b => b.table && rest(b).length).map(b => `<section><h2>${esc(b.h)}</h2>${table(rest(b))}</section>`).join('')}${T.some(b => b.races) ? `<section class="prose"><h2>Rennen</h2>${races()}</section>` : ''}<section>${T.map((b, i) => b.table || b.races ? '' : fold(b, i)).join('')}</section>`;
+    const T = P.prose.plan, rest = b => P.weeks.slice(...b.table).filter(k => k.w >= cw), fold = (b, i) => { const [, h, x] = b.html?.match(/^\s*<h2>(.*?)<\/h2>([\s\S]*)$/) || ['', esc(b.h || 'Hinweise'), b.html || (b.gym ? gym(b.gym) : '')]; return `<details class="fold prose" data-o="plan-${i}"${S.open.has(`plan-${i}`) ? ' open' : ''}><summary>${h}</summary>${x}</details>`; };
+    return `${T.filter(b => b.table && rest(b).length).map(b => `<section><h2>${esc(b.h)}</h2>${table(rest(b))}</section>`).join('')}<section>${T.map((b, i) => b.table || b.races || b.events ? '' : fold(b, i)).join('')}</section>`;
   }
 
   // ---------- Diagramme ----------
@@ -358,8 +374,9 @@
   const months = (a, b, X, y, W) => { let o = '', t = pd(a), last = -99; t = new Date(t.getFullYear(), t.getMonth() + 1, 1); while (iso(t) <= b) { const x = X(iso(t)); if (x - last > 34 && x < W - 14) { o += `<text x="${x}" y="${y}">${MON[t.getMonth()]}</text>`; last = x; } t = new Date(t.getFullYear(), t.getMonth() + 1, 1); } return o; };
   const C = {
     course(W, H) {
-      const K = course(), E = P.course, mx = Math.max(E.lim[2], K.at[2]), X = m => (W - 2) * m / mx, seg = [['swim', 0, K.at[0]], ['bike', K.at[0] + E.t1, K.at[1]], ['run', K.at[1] + E.t2, K.at[2]]];
-      return seg.map(([s, a, b]) => `<rect x="${X(a)}" y="26" width="${X(b) - X(a)}" height="26" rx="4" fill="var(--${s})"${K.real[s] ? '' : ' opacity=".45"'}/><text class="big" x="${s === 'swim' ? X(a) : (X(a) + X(b)) / 2}" y="18"${s === 'swim' ? '' : ' text-anchor="middle"'}>${SPORT[s]}</text>`).join('')
+      const X_ = est(), E = P.course, at = X_.at, mx = Math.max(E.lim[2], X_.total[2]), X = m => (W - 2) * m / mx, seg = [['swim', 0, at[0]], ['bike', at[0] + E.t1, at[1]], ['run', at[1] + E.t2, at[2]]], [lo, , hi] = X_.total;
+      return seg.map(([s, a, b]) => `<rect x="${X(a)}" y="26" width="${X(b) - X(a)}" height="26" rx="4" fill="var(--${s})"/><text class="big" x="${s === 'swim' ? X(a) : X(a) + (X(b) - X(a)) * (s === 'bike' && W < 420 ? 0.65 : 0.5)}" y="18"${s === 'swim' ? '' : ' text-anchor="middle"'}>${SPORT[s]}</text>`).join('')
+        + (hi > lo ? `<path d="M${X(lo)} 39H${X(hi)}M${X(lo)} 33v12M${X(hi)} 33v12" stroke="var(--ink)" stroke-width="2" fill="none"/>` : '')
         + E.lim.map((m, i) => `<line x1="${X(m)}" x2="${X(m)}" y1="22" y2="58" stroke="var(--ink)" stroke-width="2"/><text x="${X(m)}" y="73" text-anchor="${i === 2 ? 'end' : 'middle'}">Limit ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}</text>`).join('');
     },
     weight(W, H) {
@@ -458,11 +475,12 @@
     $('#lead').textContent = nx ? (diff(t, nx.d) ? `${t > P.end ? `${P.goal} ist geschafft` : `Woche ${cw} von ${P.weeks.length}`}, noch ${diff(t, nx.d)} ${diff(t, nx.d) === 1 ? 'Tag' : 'Tage'} bis ${nx.short || nx.name}` : `Heute ist Renntag: ${nx.name}.`) : `${P.goal} ist geschafft.`;
     $('#state').textContent = { load: 'Deine Einträge werden geladen …', slow: 'Der Speicher auf diesem Gerät ist nicht erreichbar. Schließ andere Fenster der App und lade neu.', ok: '' }[S.conn];
     const a = document.activeElement, keep = a?.closest('#mc') && a.id, pos = keep && a.type === 'text' ? a.selectionStart : null; S.shown = t;
-    ro.disconnect(); v.innerHTML = { woche: vWeek, fortschritt: vProg, plan: vPlan }[S.tab]();
+    ro.disconnect(); v.innerHTML = { woche: vWeek, fortschritt: vProg, plan: vPlan, rennen: vRaces, termine: vDates }[S.tab]();
     if (keep) { const e = document.getElementById(keep); e?.focus({ preventScroll: true }); if (e && pos !== null) e.setSelectionRange(pos, pos); }
     v.querySelectorAll('svg[data-c]').forEach(e => { draw(e); ro.observe(e); }); route(); ro.observe($('#route'));
   }
-  const go = tab => { S.tab = ['woche', 'fortschritt', 'plan'].includes(tab) ? tab : 'woche'; render(); };
+  const TABS = ['woche', 'fortschritt', 'plan', 'rennen', 'termine'];
+  const go = tab => { S.tab = TABS.includes(tab) ? tab : 'woche'; render(); };
 
   // ---------- Eingabe ----------
   const inp = (k, l, v, o = '') => `<label>${l}<input id="f-${k}" name="${k}" value="${esc(v ?? '')}" ${o || 'inputmode="decimal"'} autocomplete="off"></label>`;
@@ -643,7 +661,6 @@
   addEventListener('hashchange', () => { go(location.hash.slice(1)); const y = $('.hero').offsetHeight; if (scrollY > y) scrollTo({ top: y, behavior: 'instant' }); });
 
   // Wischen wechselt den Tab. Nicht am Bildschirmrand (dort liegt die Zurück-Geste), nicht am Griff, in Feldern, Fenstern oder breiten Tabellen.
-  const TABS = ['woche', 'fortschritt', 'plan'];
   let sw = null;
   document.addEventListener('touchstart', e => {
     const t = e.touches[0], el = e.target, box = el.closest?.('.scroll');
@@ -659,7 +676,7 @@
 
   // ---------- Start ----------
   function start() {
-    S.week = 0; S.tab = ['woche', 'fortschritt', 'plan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
+    S.week = 0; S.tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'woche'; $('#title').textContent = document.title = P.title; render();
     db = window.DB; const fresh = new Set(); let q = 0; const later = () => { if (!q) q = setTimeout(() => { q = 0; render(); }); };
     for (const c of ['sessions', 'days', 'checks', 'moves']) db.collection(c).onSnapshot(s => { S[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (c === 'moves' || c === 'sessions') applyMoves(); fresh.add(c); if (fresh.size === 4) S.conn = 'ok'; later(); }, () => { S.conn = 'slow'; later(); });
   }
