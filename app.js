@@ -7,7 +7,7 @@
 // In diesem Code stehen keine persönlichen Werte. Was zu einer Person gehört, steht im Plan.
 {
   // Felder, die ein Plan weglassen darf. Ohne corridor gibt es keine Gewichtsfragen, ohne crawl und course kein Schwimmen und keinen Kurs.
-  const P = Object.assign(window.PLAN, { options: [], events: [], checks: [], closed: [], away: [], how: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
+  const P = Object.assign(window.PLAN, { options: [], drills: {}, events: [], checks: [], closed: [], away: [], how: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const nb = s => esc(s).replace(/\d+ × \d+(?:–\d+)?/g, m => `<span style="white-space:nowrap">${m}</span>`);
   const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -246,11 +246,18 @@
 
   // ---------- Ansichten ----------
   const how = x => { const k = Object.keys(P.how).find(k => x.startsWith(k)); return k ? `<small>${esc(P.how[k])}</small>` : ''; };
+  // Übungen aus P.drills { Name: Erklärung }: Steht der Name in einem Schritt, erklärt ihn ein Tipp darauf
+  const drill = x => { const k = Object.keys(P.drills).find(k => x.includes(k)); return k ? ` <button type="button" class="q" data-drill="${esc(k)}" aria-label="${esc(k)} erklären">?</button>` : ''; };
+  // Fristen und Prüfungen aus P.checks, auf der Startseite und unter „Fortschritt“
+  const checkState = c => { const auto = c.crawl ? bestCrawl() >= c.crawl : c.run ? today() >= c.d && longest(plus(c.d, 1)) >= c.run : false; return { auto, ok: !!S.checks[c.id] || auto }; };
+  const checkItem = (c, brief) => { const { auto, ok } = checkState(c); return `<li class="${ok ? 'ok' : c.d < today() ? 'late' : ''}"><button data-check="${c.id}" aria-pressed="${ok}" aria-label="${esc(c.t)} abhaken"${auto && !S.checks[c.id] ? ' disabled style="opacity:1"' : ''}>${ok ? '✓' : ''}</button><div><b>${dm(c.d)} ${esc(c.t)}</b>${!c.x ? '' : brief ? `<details data-o="c-${c.id}"${S.open.has(`c-${c.id}`) ? ' open' : ''}><summary>Details</summary><p class="sub" style="margin:0">${esc(c.x)}</p></details>` : `<div class="sub" style="margin:0">${esc(c.x)}</div>`}</div></li>`; };
+  const checks = () => [...P.checks].sort((a, b) => a.d < b.d ? -1 : 1);
+  const soon = () => checks().filter(c => !checkState(c).ok && diff(today(), c.d) <= 14 && diff(c.d, today()) <= 14);
   const unit = (s, log, extra) => {
     const st = log?.status, cls = `unit ${s.sport}${st ? ' ' + st : ''}${s.core || extra ? '' : ' opt'}`;
     const act = log ? (st === 'done' ? values(log) || 'erledigt' : 'ausgelassen') : '';
     const tip = s.lift && !extra ? '<p class="m">Schaffst du in allen Sätzen 10 saubere Wiederholungen, nimm die schwerere Kettlebell oder ein Band dazu. Geht das nicht, senk langsamer ab. Lass 1–2 Wiederholungen im Tank.</p>' : '';
-    const list = (s.steps || []).map(x => `<li>${nb(x)}${how(x)}</li>`).join(''), more = `${list ? `<ul>${list}</ul>${tip}` : ''}${!log && s.note ? `<p class="m">${esc(s.note)}</p>` : ''}`;
+    const list = (s.steps || []).map(x => `<li>${nb(x)}${drill(x)}${how(x)}</li>`).join(''), more = `${list ? `<ul>${list}</ul>${tip}` : ''}${!log && s.note ? `<p class="m">${esc(s.note)}</p>` : ''}`;
     return `<div class="${cls}"><button data-log="${esc(s.id)}" aria-label="${esc(s.title)} ${st ? 'ändern' : 'eintragen'}">${st === 'done' ? '✓' : st === 'skip' ? '–' : ''}</button><div>${!extra && movable(s) ? `<button type="button" class="grip" data-grip="${esc(s.id)}" aria-label="${esc(s.title)} verschieben"><svg viewBox="0 0 16 24"><path d="M5 5h0M11 5h0M5 12h0M11 12h0M5 19h0M11 19h0"/></svg></button>` : ''}
       <div class="t">${esc(s.title)}${s.core || s.own || extra ? '' : ' <small>Kür</small>'}</div>${s.meta && !extra ? `<div class="m">${esc(s.meta)}</div>` : ''}
       ${log ? `<div class="a">${esc(act)}</div>` : ''}${log?.note ? `<div class="m">${esc(log.note)}</div>` : ''}
@@ -277,7 +284,8 @@
     if (home) {
       const cov = new Set(coachToday().rows.map(r => r.k).filter(Boolean));
       const next = [...Array(9)].map((_, i) => plus(t, i + 1)).filter(d => d <= P.end), head = d => { const w = weekAt(d); return w && (d === next[0] || d === w.mo) ? `<header class="wk"><h3>Woche ${w.w}: ${esc(w.name)}</h3></header>` : ''; };
-      return `${cardToday()}<section><div class="bar"><h2>Die nächsten Tage</h2>${nav}</div>
+      const due = soon();
+      return `${cardToday()}${due.length ? `<section class="soon"><h2>Nicht vergessen</h2><ul class="todo">${due.slice(0, 3).map(c => checkItem(c, true)).join('')}</ul>${due.length > 3 ? `<p class="sub">${due.length - 3} weitere unter <a href="#fortschritt">Fortschritt</a>.</p>` : ''}</section>` : ''}<section><div class="bar"><h2>Die nächsten Tage</h2>${nav}</div>
         <ul class="tips">${tips().filter(x => x[0] && !cov.has(x[2])).map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul></section>
         <section>${next.map(d => head(d) + dayRow(d, L, true)).join('')}${bad ? `<div class="bar" style="border-top:1px solid var(--line);padding-top:14px">${bad}</div>` : ''}</section>`;
     }
@@ -299,7 +307,7 @@
       <div><dt>Längster Lauf, 30 Tage</dt><dd>${L ? `${n1(L)} <small>km</small>` : '–'}</dd><p>${L ? `Als Nächstes höchstens ${n1(L * 1.1)} km` : 'Noch kein Lauf eingetragen.'}</p></div>
       ${P.crawl ? `<div><dt>Kraul am Stück</dt><dd>${bc ? `${n(bc)} <small>m</small>` : '–'}</dd><p>${nx ? `Nächste Marke ${n(nx.m)} m bis ${dm(nx.d)}` : 'Alle Marken erreicht.'}</p></div>` : ''}
       <div><dt>Kerneinheiten, 4 Wochen</dt><dd>${cn ? `${cd} <small>von ${cn}</small>` : '–'}</dd><p>${cn ? 'fällig bis heute' : 'Startet mit Woche 1.'}</p></div></dl></section>
-    ${P.corridor ? `<section><div class="bar"><h2>Gewicht im Korridor</h2><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>` : ''}
+    ${P.corridor ? `<section><div class="bar"><h2>Gewicht im Korridor</h2><button data-day-edit>Nachtragen</button><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>` : ''}
     ${P.corridor ? `<section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>` : ''}
     ${rk ? cardRecap(rk) : ''}
     <section><div class="bar"><h2>Historie</h2><button data-add="${t}">+ Hinzufügen</button><select id="filter" aria-label="Sportart filtern" style="width:auto"><option value="">Alle Sportarten</option>${USED.map(([a, b]) => `<option value="${a}"${S.filter === a ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
@@ -307,11 +315,30 @@
     ${P.course && t <= P.end ? vCourse() : ''}
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
     ${P.crawl ? `<section><h2>Kraul am Stück</h2><p class="sub">${esc(P.prose.crawl)}</p><svg class="chart" data-c="crawl" height="230" role="img" aria-label="Kraul am Stück gegen die Meilensteine"></svg></section>` : ''}</div>
-    <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
+    <section style="margin-top:40px"><h2>Dranbleiben</h2><p class="sub">Erledigte Kerneinheiten pro Woche. Tippen öffnet die Woche.</p><div class="weeks">${P.weeks.slice(0, cw + 4).map(k => { const c = coreOf(k); return `<button data-go="${k.w}" class="${k.w === cw ? 'cur' : ''}" style="--p:${Math.round(100 * c.done / (c.n || 1))}%" aria-label="Woche ${k.w}, ${c.done} von ${c.n}">${k.w}<small>${c.done}/${c.n}</small></button>`; }).join('')}</div></section>
     <section><h2>Trainingszeit pro Woche</h2><p class="sub">${['swim', 'bike', 'run', 'gym'].filter(s => inPlan(s) || D.some(x => x.sport === s)).map(s => `<b style="color:var(--${s})">${SPORT[s]}</b>`).join(', ')}</p><svg class="chart" data-c="hours" height="210" role="img" aria-label="Trainingszeit pro Woche nach Sportart"></svg></section>
     <section><h2>Gefühl, 28 Tage</h2><p class="sub">Aus dem Morgencheck: hoch ist fit, halb ist müde, niedrig ist krank.</p><svg class="chart" data-c="body" height="90" role="img" aria-label="Gefühl der letzten 28 Tage"></svg></section>
     ${LIFTS.length ? `<section style="margin-top:40px"><h2>Kraft halten</h2>${lifts.length ? lifts.map(x => { const l = x.a.at(-1), p = Math.round(100 * (l.rm / x.best - 1)); return `<p style="margin-top:12px"><b>${esc(x.l)}</b>: zuletzt ${n1(l.kg)} kg × ${l.reps || 1} (${dm(l.d)}). ${p < -5 ? `<b style="color:var(--bad)">${-p} % unter deinem Bestwert.</b>` : p < 0 ? `${-p} % unter deinem Bestwert, das ist im Rahmen.` : 'Das ist dein Bestwert.'}</p>`; }).join('') : '<p class="sub">Trag bei Kraft A und B den schwersten Satz ein. Die Last soll gleich bleiben.</p>'}</section>` : ''}
-    ${P.checks.length ? `<section><h2>Termine und Prüfungen</h2><ul class="todo">${[...P.checks].sort((a, b) => a.d < b.d ? -1 : 1).map(c => { const auto = c.crawl ? bc >= c.crawl : c.run ? t >= c.d && longest(plus(c.d, 1)) >= c.run : false, ok = !!S.checks[c.id] || auto; return `<li class="${ok ? 'ok' : c.d < t ? 'late' : ''}"><button data-check="${c.id}" aria-pressed="${ok}" aria-label="${esc(c.t)} abhaken"${auto && !S.checks[c.id] ? ' disabled style="opacity:1"' : ''}>${ok ? '✓' : ''}</button><div><b>${dm(c.d)} ${esc(c.t)}</b>${c.x ? `<div class="sub" style="margin:0">${esc(c.x)}</div>` : ''}</div></li>`; }).join('')}</ul></section>` : ''}`;
+    ${P.checks.length ? `<section><h2>Termine und Prüfungen</h2><ul class="todo">${checks().map(c => checkItem(c)).join('')}</ul></section>` : ''}`;
+  }
+
+  // Rennen: reg ist true oder die Kennung des Hakens, der die Anmeldung bestätigt. info: [[Überschrift, Text], …]
+  const entry = r => r.reg === undefined ? null : r.reg === true || !!S.checks[r.reg];
+  function openInfo(title, html) {
+    S.dlg = { kind: 'info' };
+    $('#form').innerHTML = `<h3 id="dt">${esc(title)}</h3>${html}<div class="acts"><button type="button" class="main" data-close>Schließen</button></div>`;
+    if (!$('#dlg').open) $('#dlg').showModal();
+  }
+  function openRace(r) {
+    const n = diff(today(), r.d), e = entry(r), L = [['Termin', `${r.ca ? 'voraussichtlich ' : ''}${wd(r.d)}${n > 1 ? `, noch ${n} Tage` : n === 1 ? ', morgen' : n === 0 ? ', heute' : ''}`], ...(e === null ? [] : [['Anmeldung', e ? 'angemeldet' : 'noch nicht angemeldet']]), ...r.info];
+    openInfo(r.name, `<dl class="info">${L.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`);
+  }
+  // Morgenwerte für einen früheren Tag nachtragen oder ändern. Leere Felder löschen den Wert.
+  function openDay(d) {
+    const v = S.days[d] || {}; S.dlg = { kind: 'day' };
+    $('#form').innerHTML = `<h3 id="dt">Werte nachtragen</h3><div class="f"><label class="wide">Tag<input id="f-d" name="d" type="date" max="${today()}" value="${esc(d)}"></label>${inp('kg', 'Gewicht (kg)', de(v.kg))}${inp('fat', 'Körperfett (%)', de(v.fat))}<div class="wide">${sel('fit', 'Gefühl', v.fit, [['', '–'], ['fit', 'fit'], ['müde', 'müde'], ['krank', 'krank']])}</div></div>
+      <div id="err" role="alert"></div><div class="acts"><button class="main" value="day">Speichern</button><button type="button" class="text" data-close>Abbrechen</button></div>`;
+    if (!$('#dlg').open) $('#dlg').showModal();
   }
 
   // Die Ansicht „Plan“ besteht aus Abschnitten in P.prose.plan. Persönliche Texte stehen nur dort, nicht in diesem Code.
@@ -319,7 +346,7 @@
     const cw = curWeek(), g = (k, key) => k.sessions.find(s => s.base.key === key)?.base;
     const table = L => `<div class="scroll"><table class="tab"><thead><tr><th>Woche</th><th>Langer Lauf</th>${inPlan('bike') ? '<th>Rad</th>' : ''}${P.crawl ? '<th>Kraul</th>' : ''}<th>Schwerpunkt</th></tr></thead><tbody>${L.map(k => { const r = k.sessions.find(s => s.sport === 'race'), lo = g(k, 'long'), bk = g(k, 'bikel') || g(k, 'bike'), sw = g(k, 'swiml'); return `<tr data-go="${k.w}" class="${k.w === cw ? 'cur ' : ''}${r ? 'rc' : ''}"><td><a href="#woche" data-go="${k.w}">${k.w}</a> <small>${dm(k.mo)}</small></td><td>${r?.km ? `${n1(r.km)} km` : lo ? `${n1(lo.km)} km` : '–'}</td>${inPlan('bike') ? `<td>${bk ? (bk.km ? `${bk.km} km` : `${bk.min} min`) : '–'}</td>` : ''}${P.crawl ? `<td>${sw ? (sw.crawl ? `${n(sw.crawl)} m` : 'Test') : '–'}</td>` : ''}<td>${r ? `${esc(r.title)}, ${WD[pd(r.d).getDay()]} ${dm(r.d)}` : esc(k.name)}</td></tr>`; }).join('')}</tbody></table></div>`;
     const events = () => `<ul>${P.events.map(e => `<li>${esc(e.n)}, ${span(e)}</li>`).join('')}</ul>`;
-    const races = () => `<ul>${P.races.map(r => `<li${r.d < today() ? ' style="color:var(--mute)"' : ''}><b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}</li>`).join('')}</ul>`;
+    const races = () => `<ul class="races">${P.races.map((r, i) => { const x = `<b>${r.ca ? 'ca. ' : ''}${wd(r.d)}</b> ${esc(r.name)}`; return `<li${r.d < today() ? ' style="opacity:.6"' : ''}>${r.info ? `<button data-race="${i}">${x}${entry(r) === false ? '<small>noch nicht angemeldet</small>' : ''}</button>` : x}</li>`; }).join('')}</ul>`;
     const gym = L => L.map(([key, t]) => `<h3 style="margin-top:20px">${esc(t)}</h3><ul>${g(P.weeks[2], key).steps.map(x => `<li>${nb(x)}</li>`).join('')}</ul>`).join('');
     // Zuerst der Plan ab dieser Woche, dann die Rennen, Texte nur eingeklappt
     const T = P.prose.plan, rest = b => P.weeks.slice(...b.table).filter(k => k.w >= cw), fold = (b, i) => { const [, h, x] = b.html?.match(/^\s*<h2>(.*?)<\/h2>([\s\S]*)$/) || ['', esc(b.h || 'Hinweise'), b.html || (b.events ? events() : b.gym ? gym(b.gym) : '')]; return `<details class="fold prose" data-o="plan-${i}"${S.open.has(`plan-${i}`) ? ' open' : ''}><summary>${h}</summary>${x}</details>`; };
@@ -554,6 +581,12 @@
       if (f.d > today()) { err.textContent = 'Das Datum liegt in der Zukunft.'; return; }
       const id = `x-${Date.now()}`; if (await write(() => db.doc('sessions/' + id).set({ d: f.d, sport: o.sport, title: o.title, status: 'done', ...x }))) { close(); toast(`${o.title}: eingetragen für ${wd(f.d)}`); } return;
     }
+    if (S.dlg?.kind === 'day') {
+      const f = formVals(), err = $('#err'), o = clean({ fit: f.fit }); err.textContent = ''; if (!f.d || f.d > today()) { err.textContent = 'Bitte einen Tag bis heute wählen.'; return; }
+      for (const k of ['kg', 'fat']) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#f-' + k).focus(); return; } o[k] = v; }
+      const { fit, kg, fat, ...rest } = S.days[f.d] || {}, rec = { ...rest, ...o }, had = !!S.days[f.d]; if (!Object.keys(rec).length && !had) { err.textContent = 'Trag mindestens einen Wert ein.'; return; }
+      if (await write(() => Object.keys(rec).length ? db.doc('days/' + f.d).set(rec) : db.doc('days/' + f.d).delete())) { close(); toast(`Gespeichert für ${wd(f.d)}`); } return;
+    }
     if (S.dlg?.kind !== 'log') return; const f = formVals(), D = S.dlg, act = e.submitter?.value || 'done', err = $('#err'), o = {}; err.textContent = '';
     if (!f.d) { err.textContent = 'Bitte ein Datum wählen.'; return; } if (f.d > today()) { err.textContent = 'Das Datum liegt in der Zukunft.'; return; }
     for (const k in LIM) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#f-' + k).focus(); return; } o[k] = v; }
@@ -566,6 +599,7 @@
     if (await write(() => db.doc('sessions/' + (D.id || `x-${Date.now()}`)).set(rec))) close();
   });
   $('#form').addEventListener('change', e => { const id = S.dlg?.id;
+    if (S.dlg?.kind === 'day') { if (e.target.name === 'd' && e.target.value) openDay(e.target.value); return; }
     if (S.dlg?.kind === 'add') { if (e.target.name === 'pick') { const v = formVals(), o = OPT[+v.pick], was = OPT[S.dlg.pick]; openAdd({ pick: +v.pick, d: optDay(o, v.d || today()), min: v.min, m: v.m, km: o.km ? de(o.km) : was.km && v.km === de(was.km) ? '' : v.km }); $('#form [name=pick]:checked').focus(); } else if (e.target.name === 'd' && e.target.value) openAdd({ ...formVals(), pick: S.dlg.pick }); return; } if (e.target.id === 'f-all') return openMove(id, e.target.checked); if (e.target.name === 'sport') openLog(id, { ...formVals() }); });
   $('#dlg').addEventListener('close', () => { S.dlg = null; });
   document.addEventListener('input', e => { const f = e.target.closest?.('#mc'); if (f) S.mc = Object.fromEntries(new FormData(f)); });
@@ -579,10 +613,13 @@
   // Bleibt die Seite über Nacht offen, zeigt sie am Morgen den neuen Tag
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.shown !== today()) { S.week = 0; S.mc = null; render(); } });
   document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-add],[data-offer],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-add],[data-offer],[data-drill],[data-race],[data-day-edit],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
     if ('move' in d) openMove(d.move);
     else if ('grip' in d) { if (!dragged) openMove(d.grip); dragged = false; }
     else if ('back' in d) { const B = S.back; if (B && await write(async () => { for (const [id, o] of B) await (o ? putMove(id, o) : db.doc('moves/' + id).delete()); })) toast('Rückgängig gemacht'); }
+    else if ('drill' in d) openInfo(d.drill[0].toUpperCase() + d.drill.slice(1), `<p style="margin:0">${esc(P.drills[d.drill])}</p>`);
+    else if ('race' in d) openRace(P.races[+d.race]);
+    else if ('dayEdit' in d) { let x = plus(today(), -1); while (S.days[x]?.kg && diff(x, today()) < 7) x = plus(x, -1); openDay(x); }
     else if ('add' in d) openAdd({ d: d.add });
     else if ('offer' in d) { const o = OPT[+d.offer]; await plan(o, d.d, { km: o.km }); }
     else if ('to' in d) { if (await moveTo(moveGroup(), d.to, $('#err'))) close(); }

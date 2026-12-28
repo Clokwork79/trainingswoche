@@ -4,7 +4,7 @@
   const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
   const dm = s => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(s || ''); return m ? `${+m[2]}.${+m[1]}.` : ''; };
   const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-  let started = false, prompt = null, msg = '', file = null, reload = false;
+  let started = false, prompt = null, msg = '', file = null, reload = false, fresh = false;
 
   const loginForm = `<form id="login" class="login"><label>E-Mail<input id="l-mail" name="email" type="email" autocomplete="username" required></label><label>Passwort<input id="l-pw" name="password" type="password" autocomplete="current-password" required></label><button class="main">Anmelden</button><div id="lerr" role="alert"></div></form>`;
 
@@ -29,7 +29,7 @@
     const s = $('#k-s'); if (s) s.textContent = sentence();
     const old = T.lastExport, days = old ? Math.round((new Date(today()) - new Date(old)) / 864e5) : null;
     $('#note').innerHTML = (st.notes.length ? `<p><b>Zwei Fassungen</b> (${st.notes.map(x => esc([x.title, dm(x.d)].filter(Boolean).join(', '))).join('; ')}): Es gilt die spätere Eingabe, die andere steht im Verlauf und im JSON-Export. <button class="text" data-k="seen">Verstanden</button></p>` : '')
-      + (reload ? '<p>Es gibt einen neuen Plan. <button class="text" data-k="reload">Neu laden</button></p>' : '')
+      + (fresh ? '<p>Es gibt eine neue Version der App. <button class="main" data-k="reload">Jetzt laden</button></p>' : reload ? '<p>Es gibt einen neuen Plan. <button class="text" data-k="reload">Neu laden</button></p>' : '')
       + (started && st.last && !st.error && days !== null && days > 30 ? `<p>Dein letzter Export ist ${days} Tage her. Supabase macht im Gratis-Tarif keine Sicherungen. <button class="text" data-k="open">Exportieren</button></p>` : '');
   }
 
@@ -113,6 +113,10 @@
   (async () => {
     try { await T.resume(); } catch (e) { $('#state').textContent = 'Der Speicher auf diesem Gerät ist nicht erreichbar. Schließ andere Fenster der App und lade neu.'; return; }
     go(); T.sync();
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      // Übernimmt eine neue Version im Hintergrund, zeigt die offene Seite noch die alte: dann den Knopf „Jetzt laden“ anbieten. Gesucht wird beim Start und bei jeder Rückkehr zur App.
+      const sw = navigator.serviceWorker; let had = !!sw.controller; sw.addEventListener('controllerchange', () => { if (had) { fresh = true; paint(); } had = true; });
+      sw.register('sw.js').then(r => { document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); }); }).catch(() => { });
+    }
   })();
 }
