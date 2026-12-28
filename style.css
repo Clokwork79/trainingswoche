@@ -184,3 +184,8 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .fold{border-top:1px solid var(--line);padding:4px 0}.fold>summary{font-family:var(--head);font-size:20px;font-weight:600;color:var(--ink);padding:10px 0;width:auto}.fold ul{font-size:16px}.tab tr[data-go]{cursor:pointer}
 .tab td:not(:last-child){white-space:nowrap}.tab small{color:var(--mute);font-size:13px;margin-left:3px}
 html,body{overscroll-behavior-x:none}
+
+/* Hinzufügen */
+.day .plus{display:block;width:40px;min-height:36px;margin-top:8px;padding:0;font-size:22px;line-height:1;color:var(--swim)}.day.now .plus{margin-top:10px}
+.offer{background:none;border:1px dashed var(--line);color:var(--swim);font-size:15px;min-height:40px;padding:4px 14px;margin:2px 0 10px}.today .offer{background:none!important}
+.add .all{grid-column:1/-1}

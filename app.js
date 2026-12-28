@@ -7,7 +7,7 @@
 // In diesem Code stehen keine persönlichen Werte. Was zu einer Person gehört, steht im Plan.
 {
   // Felder, die ein Plan weglassen darf. Ohne corridor gibt es keine Gewichtsfragen, ohne crawl und course kein Schwimmen und keinen Kurs.
-  const P = Object.assign(window.PLAN, { events: [], checks: [], closed: [], away: [], how: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
+  const P = Object.assign(window.PLAN, { options: [], events: [], checks: [], closed: [], away: [], how: {}, frame: 99, easy: 'ganz locker', prose: {}, ...window.PLAN }), $ = s => document.querySelector(s), DAY = 864e5;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const nb = s => esc(s).replace(/\d+ × \d+(?:–\d+)?/g, m => `<span style="white-space:nowrap">${m}</span>`);
   const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -51,7 +51,15 @@
     return x;
   }
   // Tag einer Einheit: erledigt am, sonst verschoben auf, sonst geplant.
-  const applyMoves = () => { for (const k of P.weeks) for (const s of k.sessions) { const l = S.sessions[s.id], o = S.moves[s.id], m = l?.status === 'done' ? l.d : o?.d, x = Array.isArray(o?.a) && o.a.length ? adapt(s.base, o) : s.base; for (const key of ADK) s[key] = x[key]; s.d = /^\d{4}-\d\d-\d\d$/.test(m || '') ? m : s.d0; } };
+  // Selbst hinzugefügte Einheiten stehen unter moves/<w..-own-..> als { own: { d, sport, title, km, min, m, meta, note } } und laufen im Plan mit wie jede andere
+  const addOwn = () => {
+    for (const k of P.weeks) k.sessions = k.sessions.filter(s => !s.own);
+    for (const [id, o] of Object.entries(S.moves)) {
+      const b = o.own, k = b && P.weeks[+id.slice(1, 3) - 1]; if (!k) continue;
+      const s = { ...b, key: 'own', core: false, own: true, steps: [], note: b.note || '', meta: b.meta || [b.km && `${n1(b.km)} km`, b.m && `${n(b.m)} m`, b.min && `${n1(b.min)} min`].filter(Boolean).join(', '), w: k.w, id, d0: b.d }; s.base = { ...s }; k.sessions.push(s);
+    }
+  };
+  const applyMoves = () => { addOwn(); for (const k of P.weeks) for (const s of k.sessions) { const l = S.sessions[s.id], o = S.moves[s.id], m = l?.status === 'done' ? l.d : o?.d, x = Array.isArray(o?.a) && o.a.length ? adapt(s.base, o) : s.base; for (const key of ADK) s[key] = x[key]; s.d = /^\d{4}-\d\d-\d\d$/.test(m || '') ? m : s.d0; } };
   const all = () => P.weeks.flatMap(k => k.sessions).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   const wd = d => `${WD[pd(d).getDay()]} ${dm(d)}`;
   const weekAt = d => P.weeks.find(k => d >= k.mo && d <= k.end), inWeek = k => all().filter(s => s.d >= k.mo && s.d <= k.end), canDrop = d => d >= today() && d >= P.start && d <= P.end;
@@ -231,8 +239,8 @@
     return `<section class="today"${canDrop(t) ? ` data-day="${t}"` : ''}><h2>Heute, ${wd(t)}</h2><span class="fig live" aria-hidden="true">${mascotSVG(fig)}</span>
       ${form ? checkForm(v, c.R.on) : `<div class="vals"><dl>${dl.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><button data-mc>Ändern</button></div>`}
       ${c.txt ? `<p class="sub">${esc(c.txt)}</p>` : ''}
-      <div class="do">${ev(t) ? `<p><b>${esc(ev(t).t)}</b></p>` : ''}${td.map(s => unit(s, S.sessions[s.id]) + hint(s)).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${td.length || ex.length ? '' : '<p class="sub">Heute steht kein Training an.</p>'}</div>
-      <div class="acts">${c.ch.length ? `<button class="${form ? '' : 'main'}" data-accept>Vorschlag übernehmen</button>` : ''}${mv.map(r => `<button class="${c.ch.length || form ? '' : 'main'}" data-move="${esc(r.s.id)}">${short(r.s)} verschieben</button>`).join('')}<button data-new>Andere Einheit eintragen</button></div><div id="cerr" role="alert"></div></section>`;
+      <div class="do">${ev(t) ? `<p><b>${esc(ev(t).t)}</b></p>` : ''}${td.map(s => unit(s, S.sessions[s.id]) + hint(s)).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${td.length || ex.length ? '' : '<p class="sub">Heute steht kein Training an.</p>'}${offers(t)}</div>
+      <div class="acts">${c.ch.length ? `<button class="${form ? '' : 'main'}" data-accept>Vorschlag übernehmen</button>` : ''}${mv.map(r => `<button class="${c.ch.length || form ? '' : 'main'}" data-move="${esc(r.s.id)}">${short(r.s)} verschieben</button>`).join('')}<button data-add="${t}">+ Hinzufügen</button></div><div id="cerr" role="alert"></div></section>`;
 
   }
 
@@ -244,15 +252,20 @@
     const tip = s.lift && !extra ? '<p class="m">Schaffst du in allen Sätzen 10 saubere Wiederholungen, nimm die schwerere Kettlebell oder ein Band dazu. Geht das nicht, senk langsamer ab. Lass 1–2 Wiederholungen im Tank.</p>' : '';
     const list = (s.steps || []).map(x => `<li>${nb(x)}${how(x)}</li>`).join(''), more = `${list ? `<ul>${list}</ul>${tip}` : ''}${!log && s.note ? `<p class="m">${esc(s.note)}</p>` : ''}`;
     return `<div class="${cls}"><button data-log="${esc(s.id)}" aria-label="${esc(s.title)} ${st ? 'ändern' : 'eintragen'}">${st === 'done' ? '✓' : st === 'skip' ? '–' : ''}</button><div>${!extra && movable(s) ? `<button type="button" class="grip" data-grip="${esc(s.id)}" aria-label="${esc(s.title)} verschieben"><svg viewBox="0 0 16 24"><path d="M5 5h0M11 5h0M5 12h0M11 12h0M5 19h0M11 19h0"/></svg></button>` : ''}
-      <div class="t">${esc(s.title)}${s.core || extra ? '' : ' <small>Kür</small>'}</div>${s.meta && !extra ? `<div class="m">${esc(s.meta)}</div>` : ''}
+      <div class="t">${esc(s.title)}${s.core || s.own || extra ? '' : ' <small>Kür</small>'}</div>${s.meta && !extra ? `<div class="m">${esc(s.meta)}</div>` : ''}
       ${log ? `<div class="a">${esc(act)}</div>` : ''}${log?.note ? `<div class="m">${esc(log.note)}</div>` : ''}
       ${!log && s.d !== s.d0 ? `<div class="m">Verschoben von ${wd(s.d0)}</div>` : ''}${!extra && !log && S.moves[s.id]?.a ? `<div class="m">Angepasst. Geplant war: ${esc([s.base.title, s.base.meta].filter(Boolean).join(', '))}</div>` : ''}<div class="lk">${!log && !extra && s.d === today() ? `<button class="in" data-log="${esc(s.id)}">Eintragen</button>` : ''}${more ? `<details data-o="${esc(s.id)}"${S.open.has(s.id) ? ' open' : ''}><summary>Details</summary>${more}</details>` : ''}${!extra && !log && S.moves[s.id]?.a ? `<button class="mv" data-reset="${esc(s.id)}">Zurück zum Plan</button>` : ''}</div></div>
       <span aria-hidden="true">${mascotKind(s.sport) ? mascotSVG(s.sport) : ''}</span></div>`;
   };
 
+  // Wiederkehrende Angebote aus dem Plan (P.options), z. B. der Parkrun am Samstag. Nicht kurz vor Rennen, auf Reisen oder neben einem zweiten Lauf.
+  const OPT = [...P.options, { sport: 'run', title: 'Laufen' }, { sport: 'bike', title: 'Rad' }, { sport: 'swim', title: 'Schwimmen' }];
+  const optAt = (o, d) => ({ ...o, ...o.extra?.[d] }), optOn = (o, d) => !!o.extra?.[d] || (o.dow === pd(d).getDay() && !(o.not || []).some(([a, b]) => d >= a && d <= b));
+  const offers = d => !canDrop(d) || P.races.some(r => diff(d, r.d) >= 0 && diff(d, r.d) <= 3) || P.events.some(e => e.trip && d >= e.d && d <= e.e) || [...all(), ...logs()].some(s => s.d === d && s.sport === 'run') ? ''
+    : P.options.map((p, i) => [optAt(p, d), i, optOn(p, d)]).map(([o, i, on]) => on ? `<button class="offer" data-offer="${i}" data-d="${d}">+ ${esc(o.title)}${o.at ? `, ${esc(o.at)} Uhr` : ''}</button>` : '').join('');
   const dayRow = (d, L, home) => {
     const t = today(), pl = all().filter(s => s.d === d), gone = all().filter(s => s.d0 === d && s.d !== d), ex = L.filter(s => s.d === d && !/^w\d\d-/.test(s.id));
-    return `<article class="day${d === t ? ' now' : ''}"${canDrop(d) ? ` data-day="${d}"` : ''}><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span></header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : `<p class="free">Frei${home ? '' : '. Spazieren gehen zählt.'}</p>`}${home ? '' : gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}</div></article>`;
+    return `<article class="day${d === t ? ' now' : ''}"${canDrop(d) ? ` data-day="${d}"` : ''}><header><b>${WD[pd(d).getDay()]}</b><span>${dm(d)}</span>${d >= P.start && d <= P.end ? `<button class="plus" data-add="${d}" aria-label="Am ${wd(d)} etwas hinzufügen">+</button>` : ''}</header><div>${ev(d) ? `<p><b>${esc(ev(d).t)}</b></p>` : ''}${pl.map(s => unit(s, S.sessions[s.id])).join('')}${ex.map(s => unit({ ...s, core: true, steps: [], note: '' }, s, true)).join('')}${pl.length || ex.length || ev(d) ? '' : `<p class="free">Frei${home ? '' : '. Spazieren gehen zählt.'}</p>`}${home ? '' : gone.map(s => `<p class="eat">${esc(s.title)} ${S.sessions[s.id] ? '' : 'steht jetzt '}am ${wd(s.d)}${S.sessions[s.id]?.status === 'done' ? ' erledigt' : ''}</p>`).join('')}${offers(d)}</div></article>`;
   };
   // Startseite (S.week 0): heute und die nächsten Tage, nichts Vergangenes. Das steht in der Historie unter „Fortschritt“. Sonst eine Kalenderwoche.
   function vWeek() {
@@ -260,7 +273,7 @@
     const rk = k.end < t ? k : null, fixable = k.w >= curWeek() && (weekOpen(k).length || weekUndo(k).length);
     const meter = `<div class="meter"><b>${c.done} von ${c.n} Kerneinheiten</b><div class="track" aria-hidden="true">${c.all.map(s => `<i class="${{ done: 'on', skip: 'off' }[S.sessions[s.id]?.status] || ''}"></i>`).join('')}</div></div>`;
     const nav = `${home ? '' : `<button class="sq" data-w="-1" aria-label="Vorige Woche"${k.w === 1 ? ' disabled' : ''}>‹</button>`}${home || t > P.end ? '' : '<button data-w="0">Heute</button>'}<button class="sq" data-w="1" aria-label="Nächste Woche"${k.w === P.weeks.length ? ' disabled' : ''}>›</button>`;
-    const bad = fixable ? `<button data-bad="${k.w}">Woche passt nicht</button>` : '', add = '<div class="bar" style="border-top:1px solid var(--line);padding-top:14px"><button data-new>Andere Einheit eintragen</button></div>', info = k => `${k.note ? ` ${esc(k.note)}` : ''}${k.w >= P.frame ? ` ${esc(P.frameNote)}` : ''}`;
+    const bad = fixable ? `<button data-bad="${k.w}">Woche passt nicht</button>` : '', info = k => `${k.note ? ` ${esc(k.note)}` : ''}${k.w >= P.frame ? ` ${esc(P.frameNote)}` : ''}`;
     if (home) {
       const cov = new Set(coachToday().rows.map(r => r.k).filter(Boolean));
       const next = [...Array(9)].map((_, i) => plus(t, i + 1)).filter(d => d <= P.end), head = d => { const w = weekAt(d); return w && (d === next[0] || d === w.mo) ? `<header class="wk"><h3>Woche ${w.w}: ${esc(w.name)}</h3></header>` : ''; };
@@ -272,7 +285,7 @@
     return `${rk ? cardRecap(rk) : ''}<section><div class="bar"><h2>Woche ${k.w}: ${esc(k.name)}</h2>${nav}</div>
       <p class="sub">${dm(k.mo)} bis ${dm(k.end)}${info(k)}</p>
       ${meter}${bad ? `<p style="margin-top:14px">${bad}</p>` : ''}</section>
-      <section>${days}${add}</section>`;
+      <section>${days}</section>`;
   }
 
   function vProg() {
@@ -289,7 +302,7 @@
     ${P.corridor ? `<section><div class="bar"><h2>Gewicht im Korridor</h2><button data-zoom>${S.zoom ? 'Ganzer Weg' : 'Letzte 8 Wochen'}</button></div><p class="sub">${esc(P.prose.weight)}</p><svg class="chart" data-c="weight" height="290" role="img" aria-label="Gewichtsverlauf mit Zielkorridor"></svg></section>` : ''}
     ${P.corridor ? `<section><h2>Körperfett</h2>${daily('fat').length ? '<p class="sub">Punkte sind Messwerte, die Linie ist das 7-Tage-Mittel (%). Die Waage schätzt nur, deshalb zählt der Trend.</p><svg class="chart" data-c="fat" height="200" role="img" aria-label="Verlauf des Körperfetts in Prozent"></svg>' : '<p class="sub">Füllt sich mit dem Morgencheck.</p>'}</section>` : ''}
     ${rk ? cardRecap(rk) : ''}
-    <section><div class="bar"><h2>Historie</h2><select id="filter" aria-label="Sportart filtern" style="width:auto"><option value="">Alle Sportarten</option>${USED.map(([a, b]) => `<option value="${a}"${S.filter === a ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
+    <section><div class="bar"><h2>Historie</h2><button data-add="${t}">+ Hinzufügen</button><select id="filter" aria-label="Sportart filtern" style="width:auto"><option value="">Alle Sportarten</option>${USED.map(([a, b]) => `<option value="${a}"${S.filter === a ? ' selected' : ''}>${b}</option>`).join('')}</select></div>
       ${R.length ? `<table class="log" id="log"><thead><tr><th>Datum</th><th>Einheit</th><th></th></tr></thead><tbody>${R.slice(0, S.more).map(s => `<tr><td>${WD[pd(s.d).getDay()]} ${dm(s.d)}</td><td><b>${esc(s.title)}</b><br>${s.open ? `<span style="color:var(--warn)">noch nichts eingetragen</span>${s.mv ? `<div class="lk"><button class="mv" data-move="${esc(s.id)}" aria-label="${esc(s.title)} verschieben">Verschieben</button></div>` : ''}` : s.status === 'skip' ? 'ausgelassen' : esc(values(s))}${s.note ? `<br><span style="color:var(--mute)">${esc(s.note)}</span>` : ''}</td><td><button data-log="${esc(s.id)}">${s.open ? 'Eintragen' : 'Ändern'}</button></td></tr>`).join('')}</tbody></table>${R.length > S.more ? '<button data-more style="margin-top:12px">Mehr anzeigen</button>' : ''}` : '<p class="sub">Noch keine Einträge.</p>'}</section>
     ${P.course && t <= P.end ? vCourse() : ''}
     <div class="two"><section><h2>Langer Lauf</h2><p class="sub">Hell ist geplant, kräftig ist gelaufen (km).</p><svg class="chart" data-c="long" height="230" role="img" aria-label="Langer Lauf pro Woche, geplant und gelaufen"></svg></section>
@@ -448,16 +461,33 @@
       <div id="err" role="alert"></div><div class="acts"><button class="main" value="done">Erledigt</button>${p ? '<button value="skip">Ausgelassen</button>' : ''}${old ? '<button type="button" class="text" data-del>Löschen</button>' : ''}<button type="button" class="text" data-close>Abbrechen</button></div>`;
     S.dlg.sport = v.sport; if (!$('#dlg').open) $('#dlg').showModal();
   }
+  // Hinzufügen: Was, wann, wie viel. In der Zukunft wird eingeplant, sonst kann es auch gleich erledigt sein.
+  function openAdd(v) {
+    const o = optAt(OPT[v.pick ??= P.options.length], v.d), t = today(); S.dlg = { kind: 'add', pick: +v.pick };
+    $('#form').innerHTML = `<h3 id="dt">Hinzufügen</h3><div class="how add"><div role="radiogroup" aria-label="Sportart">${OPT.map((x, i) => x.once && !optOn(x, v.d) && +v.pick !== i ? '' : `<label style="--k:var(--${x.sport})"${i < P.options.length ? ' class="all"' : ''}><input type="radio" name="pick" value="${i}"${+v.pick === i ? ' checked' : ''}><span>${esc(x.title)}</span></label>`).join('')}</div></div>
+      <div class="f"><label class="wide">Tag<input id="f-d" name="d" type="date" value="${esc(v.d)}"></label>${o.sport === 'swim' ? inp('m', 'Strecke (m)', v.m) : inp('km', 'Strecke (km)', v.km)}${inp('min', 'Dauer (min)', v.min, 'inputmode="text"')}</div>
+      ${o.note ? `<p class="sub" style="margin:0">${esc(o.note)}</p>` : ''}<div id="err" role="alert"></div><div class="acts">${v.d >= t ? '<button class="main" value="plan">Einplanen</button>' : ''}${v.d <= t ? `<button${v.d < t ? ' class="main"' : ''} value="done">Schon erledigt</button>` : ''}<button type="button" class="text" data-close>Abbrechen</button></div>`;
+    if (!$('#dlg').open) $('#dlg').showModal();
+  }
+  // Nächster passender Tag für ein Angebot mit festem Wochentag
+  const optDay = (o, d) => { if (o.dow !== undefined || o.once) for (let i = 0; i < 60; i++) if (optOn(o, plus(d, i))) return plus(d, i); return d; };
+  const plan = async (opt, d, x, el) => {
+    const o = optAt(opt, d);
+    const k = weekAt(d); if (!canDrop(d) || !k) { if (el) el.textContent = `Einplanen geht von heute bis ${dm(P.end)}`; return false; }
+    const id = `w${String(k.w).padStart(2, '0')}-own-${Date.now()}`, own = clean({ d, sport: o.sport, title: o.title, meta: o.meta && x.km === o.km ? o.meta : '', note: o.note, ...x });
+    if (!await write(() => db.doc('moves/' + id).set({ own }), el)) { if (!el) toast('Nicht gespeichert. Versuch es noch einmal.'); return false; }
+    toast(`${o.title}: eingeplant am ${wd(d)}`, objections({ ...own }, d, [id]).join(', '), [[id, null]]); return true;
+  };
   function openMove(id, withAll) {
     const s = planned(id); if (!s) return; const mates = all().filter(x => x.d === s.d && x.id !== id && movable(x)), G = withAll ? [s, ...mates] : [s], ids = G.map(x => x.id);
     S.dlg = { kind: 'move', id, all: !!withAll };
     $('#form').innerHTML = `<h3 id="dt">${short(s)} verschieben</h3><p class="sub" style="margin:0">Steht am ${wd(s.d)}${s.d !== s.d0 ? ` statt am ${wd(s.d0)}` : ''} Tipp auf den neuen Tag.</p>
       ${mates.length ? `<label class="chk"><input type="checkbox" id="f-all"${withAll ? ' checked' : ''}> ${mates.length > 1 ? 'Den ganzen Tag mitnehmen' : 'Mitnehmen'}: ${mates.map(short).join(', ')}</label>` : ''}
       <div class="pick">${moveDays(s).filter(d => d !== s.d).map((d, i, A) => { const w = weekAt(d), h = all().filter(x => x.d === d && !ids.includes(x.id)), o = [...new Set(G.flatMap(x => objections(x, d, ids)))]; return `${w !== weekAt(A[i - 1] || '') ? `<h4>${w.w === curWeek() ? 'Diese Woche' : w.w === curWeek() + 1 ? 'Nächste Woche' : `Woche ${w.w}`}</h4>` : ''}<button type="button" data-to="${d}"><b>${wd(d)}</b><span>${h.map(short).join(', ') || (ev(d) ? '' : 'frei')}${d === s.d0 ? ' (geplanter Tag)' : ''}${o.length ? `<small>${esc(o.join(', '))}</small>` : ''}</span></button>`; }).join('')}</div>
-      <div id="err" role="alert"></div><div class="acts"><button type="button" data-skip>Fällt aus</button><button type="button" class="text" data-close>Abbrechen</button></div>`;
+      <div id="err" role="alert"></div><div class="acts"><button type="button" data-skip>${G.every(x => x.own) ? 'Entfernen' : 'Fällt aus'}</button><button type="button" class="text" data-close>Abbrechen</button></div>`;
     if (!$('#dlg').open) $('#dlg').showModal();
   }
-  const putMove = (id, o) => { const v = clean(o); return Object.keys(v).length ? db.doc('moves/' + id).set(v) : db.doc('moves/' + id).delete(); };
+  const putMove = (id, o) => { const v = clean({ own: S.moves[id]?.own, ...o }); return Object.keys(v).length ? db.doc('moves/' + id).set(v) : db.doc('moves/' + id).delete(); };
   const moveGroup = () => { const s = planned(S.dlg.id); return S.dlg.all ? [s, ...all().filter(x => x.d === s.d && x.id !== s.id && movable(x))] : [s]; };
   const formVals = () => Object.fromEntries(new FormData($('#form')));
   const close = () => { S.dlg = null; $('#dlg').close(); };
@@ -515,7 +545,16 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.drag) dragEnd(false); });
 
   $('#form').addEventListener('submit', async e => {
-    e.preventDefault(); if (S.dlg?.kind !== 'log') return; const f = formVals(), D = S.dlg, act = e.submitter?.value || 'done', err = $('#err'), o = {}; err.textContent = '';
+    e.preventDefault(); if (S.dlg?.kind === 'add') {
+      const f = formVals(), o = OPT[S.dlg.pick], err = $('#err'), x = {}; err.textContent = ''; if (!f.d) { err.textContent = 'Bitte einen Tag wählen.'; return; }
+      for (const k of ['km', 'm']) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; return; } x[k] = v; }
+      if (f.min?.trim()) { x.min = mins(f.min); if (!(x.min > 0 && x.min < 1500)) { err.textContent = 'Dauer: bitte als Minuten oder h:mm:ss.'; return; } }
+      const act = e.submitter?.value || (f.d > today() ? 'plan' : 'done');
+      if (act === 'plan') { if (await plan(o, f.d, x, err)) close(); return; }
+      if (f.d > today()) { err.textContent = 'Das Datum liegt in der Zukunft.'; return; }
+      const id = `x-${Date.now()}`; if (await write(() => db.doc('sessions/' + id).set({ d: f.d, sport: o.sport, title: o.title, status: 'done', ...x }))) { close(); toast(`${o.title}: eingetragen für ${wd(f.d)}`); } return;
+    }
+    if (S.dlg?.kind !== 'log') return; const f = formVals(), D = S.dlg, act = e.submitter?.value || 'done', err = $('#err'), o = {}; err.textContent = '';
     if (!f.d) { err.textContent = 'Bitte ein Datum wählen.'; return; } if (f.d > today()) { err.textContent = 'Das Datum liegt in der Zukunft.'; return; }
     for (const k in LIM) if (f[k]?.trim()) { const v = num(f[k]); if (v === null || v < LIM[k][0] || v > LIM[k][1]) { err.textContent = `${LAB[k]}: Der Wert passt nicht.`; $('#f-' + k).focus(); return; } o[k] = v; }
     if (f.min?.trim()) { o.min = mins(f.min); if (!(o.min > 0 && o.min < 1500)) { err.textContent = 'Dauer: bitte als Minuten oder h:mm:ss.'; return; } }
@@ -526,7 +565,8 @@
     const rec = act === 'skip' ? { d: p.d, sport, title: p.title, status: 'skip', ...clean({ note: f.note.trim() }) } : clean({ ...keep, d: f.d, sport, title: p?.title || f.title?.trim() || SPORT[sport], status: 'done', ...o, lift: o.kg ? f.lift : '', feel: f.feel, note: f.note.trim() });
     if (await write(() => db.doc('sessions/' + (D.id || `x-${Date.now()}`)).set(rec))) close();
   });
-  $('#form').addEventListener('change', e => { const id = S.dlg?.id; if (e.target.id === 'f-all') return openMove(id, e.target.checked); if (e.target.name === 'sport') openLog(id, { ...formVals() }); });
+  $('#form').addEventListener('change', e => { const id = S.dlg?.id;
+    if (S.dlg?.kind === 'add') { if (e.target.name === 'pick') { const v = formVals(), o = OPT[+v.pick], was = OPT[S.dlg.pick]; openAdd({ pick: +v.pick, d: optDay(o, v.d || today()), min: v.min, m: v.m, km: o.km ? de(o.km) : was.km && v.km === de(was.km) ? '' : v.km }); $('#form [name=pick]:checked').focus(); } else if (e.target.name === 'd' && e.target.value) openAdd({ ...formVals(), pick: S.dlg.pick }); return; } if (e.target.id === 'f-all') return openMove(id, e.target.checked); if (e.target.name === 'sport') openLog(id, { ...formVals() }); });
   $('#dlg').addEventListener('close', () => { S.dlg = null; });
   document.addEventListener('input', e => { const f = e.target.closest?.('#mc'); if (f) S.mc = Object.fromEntries(new FormData(f)); });
   document.addEventListener('submit', async e => {
@@ -539,10 +579,12 @@
   // Bleibt die Seite über Nacht offen, zeigt sie am Morgen den neuen Tag
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.shown !== today()) { S.week = 0; S.mc = null; render(); } });
   document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-new],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('[data-log],[data-move],[data-grip],[data-back],[data-to],[data-skip],[data-accept],[data-reset],[data-mc],[data-add],[data-offer],[data-w],[data-go],[data-zoom],[data-more],[data-check],[data-close],[data-del],[data-bad],[data-why],[data-fixgo],[data-undo]'); if (!b) return; const d = b.dataset;
     if ('move' in d) openMove(d.move);
     else if ('grip' in d) { if (!dragged) openMove(d.grip); dragged = false; }
-    else if ('back' in d) { const B = S.back; if (B && await write(async () => { for (const [id, o] of B) await putMove(id, o); })) toast('Wieder am alten Tag'); }
+    else if ('back' in d) { const B = S.back; if (B && await write(async () => { for (const [id, o] of B) await (o ? putMove(id, o) : db.doc('moves/' + id).delete()); })) toast('Rückgängig gemacht'); }
+    else if ('add' in d) openAdd({ d: d.add });
+    else if ('offer' in d) { const o = OPT[+d.offer]; await plan(o, d.d, { km: o.km }); }
     else if ('to' in d) { if (await moveTo(moveGroup(), d.to, $('#err'))) close(); }
     else if ('bad' in d) openWeek(+d.bad);
     else if ('why' in d) openWeek(S.dlg.w, d.why);
@@ -550,8 +592,8 @@
     else if ('undo' in d) { const U = weekUndo(P.weeks[S.dlg.w - 1]); if (await write(async () => { for (const s of U) { if (S.sessions[s.id]?.by === 'woche') await db.doc('sessions/' + s.id).delete(); if (S.moves[s.id]?.by === 'woche') await putMove(s.id, { d: S.moves[s.id].d }); } })) close(); }
     else if ('accept' in d) await write(async () => { for (const r of coachToday().ch) await (r.act === 'skip' ? db.doc('sessions/' + r.s.id).set({ d: r.s.d, sport: r.s.sport, title: r.s.title, status: 'skip' }) : putMove(r.s.id, { ...S.moves[r.s.id], a: r.a, km: r.km })); }, $('#cerr'));
     else if ('reset' in d) await write(() => putMove(d.reset, { d: S.moves[d.reset]?.d }), $('#cerr'));
-    else if ('skip' in d) { const G = moveGroup(); if (await write(async () => { for (const s of G) await db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip' }); })) close(); }
-    else if ('log' in d) openLog(d.log); else if ('mc' in d) { S.mc = S.mc ? null : {}; render(); } else if ('new' in d) openLog('');
+    else if ('skip' in d) { const G = moveGroup(); if (await write(async () => { for (const s of G) await (s.own ? db.doc('moves/' + s.id).delete() : db.doc('sessions/' + s.id).set({ d: s.d, sport: s.sport, title: s.title, status: 'skip' })); })) close(); }
+    else if ('log' in d) openLog(d.log); else if ('mc' in d) { S.mc = S.mc ? null : {}; render(); }
     else if ('w' in d) { S.week = !+d.w || (+d.w < 0 && S.week === curWeek() + 1) ? 0 : !S.week && today() <= P.end ? Math.min(P.weeks.length, curWeek() + (+d.w > 0)) : Math.min(P.weeks.length, Math.max(1, (S.week || curWeek()) + +d.w)); render(); }
     else if ('go' in d) { e.preventDefault(); S.week = +d.go; if (location.hash === '#woche') go('woche'); else location.hash = 'woche'; scrollTo(0, 0); }
     else if ('zoom' in d) { S.zoom = !S.zoom; render(); } else if ('more' in d) { S.more += 30; render(); }
