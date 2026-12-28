@@ -6,7 +6,7 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#fff,#101619);--ink:light-dark(#10242e,#e9f1f4);--mute:light-dark(#50656f,#9db1ba);--line:light-dark(#d5e0e4,#2a383f);
   --soft:light-dark(#eaf5f8,#18242a);--water:light-dark(#0c7c9f,#0a4c63);--deep:light-dark(#075b77,#073747);--foam:#d9f3fa;
-  --hot:light-dark(#d4551a,#ff8a4a);--swim:light-dark(#0c7c9f,#4cc0e4);--bike:light-dark(#5d7a12,#a9cb4a);--run:light-dark(#d4551a,#ff8a4a);--gym:light-dark(#8a3f73,#df8fc6);--yoga:light-dark(#6b7580,#9aa7b2);--race:light-dark(#10242e,#fff);
+  --hot:light-dark(#d4551a,#ff8a4a);--swim:light-dark(#0c7c9f,#4cc0e4);--bike:light-dark(#5d7a12,#a9cb4a);--run:light-dark(#d4551a,#ff8a4a);--gym:light-dark(#8a3f73,#df8fc6);--yoga:light-dark(#6b7580,#9aa7b2);--race:light-dark(#10242e,#fff);--other:light-dark(#50656f,#9db1ba);
   --good:light-dark(#2e7d32,#7fcf83);--warn:light-dark(#a86400,#f2bd4b);--bad:light-dark(#bf2626,#ff7d73);
   --head:'Barlow Condensed','Arial Narrow',sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -66,7 +66,7 @@ section{margin-bottom:40px}
 .vals dt,.nums dt{color:var(--mute);font-size:14px}.vals dd{margin:0;font-family:var(--head);font-weight:700;font-size:24px;line-height:1.1}
 
 .top{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}.top .meter{flex:1 1 280px;margin:0}.top span{color:var(--mute)}.today+.recap{margin-top:0}
-.recap{--r-swim:#4cc0e4;--r-bike:#a9cb4a;--r-run:#ff8a4a;--r-gym:#df8fc6;--r-yoga:#9aa7b2;--r-race:#fff;background:light-dark(#10242e,#18242a);color:#fff;border-radius:16px;padding:22px 24px}
+.recap{--r-swim:#4cc0e4;--r-bike:#a9cb4a;--r-run:#ff8a4a;--r-gym:#df8fc6;--r-yoga:#9aa7b2;--r-race:#fff;--r-other:#9db1ba;background:light-dark(#10242e,#18242a);color:#fff;border-radius:16px;padding:22px 24px}
 .recap .hr{font:600 24px/1 var(--head);margin:10px 0 14px}.recap .hr b{font-size:84px;font-weight:700;line-height:.9;color:#ff8a4a}
 .recap dl{margin:0;display:grid;gap:12px}.recap dl div{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px 12px}.recap dt{font-weight:600}.recap dd{margin:0;color:#c4d6dd;text-align:right}
 .recap i{grid-column:1/-1;height:8px;border-radius:4px;background:linear-gradient(to right,var(--k) var(--p),#ffffff1f var(--p))}
@@ -103,7 +103,7 @@ details li small{display:block;color:var(--mute);font-size:14px;margin:1px 0 6px
 .free{color:var(--mute);padding-block:8px}
 .eat{color:var(--mute);font-size:15px}
 #berr{color:var(--bad);font-weight:600}#berr:empty{display:none}
-.swim{--c:var(--swim)}.bike{--c:var(--bike)}.run{--c:var(--run)}.gym{--c:var(--gym)}.yoga{--c:var(--yoga)}.race{--c:var(--race)}
+.swim{--c:var(--swim)}.bike{--c:var(--bike)}.run{--c:var(--run)}.gym{--c:var(--gym)}.yoga{--c:var(--yoga)}.race{--c:var(--race)}.other{--c:var(--other)}
 
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px 28px;margin:0}
 .nums dd{margin:0;font-family:var(--head);font-weight:700;font-size:44px;line-height:1.05}
@@ -181,6 +181,13 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .tab td:not(:last-child){white-space:nowrap}.tab small{color:var(--mute);font-size:13px;margin-left:3px}
 html,body{overscroll-behavior-x:none}
 
+/* Auswahl als Knöpfe: Sportart, Tage */
+.how{display:grid;gap:4px;font-size:15px;color:var(--mute)}.how>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.how label{position:relative}
+.how input{position:absolute;inset:0;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+.how label span{display:grid;place-items:center;text-align:center;min-height:46px;padding:4px 2px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:clamp(14px,4vw,16px);font-weight:600;line-height:1.15}
+.how input:checked+span{background:var(--k);border-color:var(--k);color:var(--bg)}.how input:focus-visible+span{outline:3px solid var(--hot);outline-offset:2px}
+.how.seven>div{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+
 /* Hinzufügen */
 .day .plus{display:block;width:40px;min-height:36px;margin-top:8px;padding:0;font-size:22px;line-height:1;color:var(--swim)}.day.now .plus{margin-top:10px}
 .offer{background:none;border:1px dashed var(--line);color:var(--swim);font-size:15px;min-height:40px;padding:4px 14px;margin:2px 0 10px}.today .offer{background:none!important}
@@ -192,6 +199,22 @@ html,body{overscroll-behavior-x:none}
 .races{list-style:none;padding:0!important}.races li{border-top:1px solid var(--line)}.races button{width:100%;min-height:48px;background:none;border:0;border-radius:0;padding:8px 24px 8px 0;text-align:left;font-weight:400;color:inherit;position:relative}.races button::after{content:"›";position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--swim);font-size:22px}.races small{display:block;color:var(--warn);font-size:14px}
 .info{margin:0;display:grid;gap:10px}.info dt{color:var(--mute);font-size:14px}.info dd{margin:0}
 #note button.main{display:block;min-height:40px;padding:6px 16px;margin-top:8px}
+
+/* Training und Statistik unter „Fortschritt“ */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;max-width:360px;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:22px}.seg a{text-align:center;text-decoration:none;color:var(--ink);font:600 19px/1 var(--head);padding:12px 8px;border-radius:9px}.seg a[aria-current]{background:var(--water);color:#fff}
+.tab.st td small{display:block;margin:0}#s-kg{padding:0;margin-top:14px;accent-color:var(--hot);background:none;border:0}#s-out .big{font:700 34px/1 var(--head);margin:6px 0 18px}
+
+/* Dateien der Uhr */
+.uhr{display:grid;gap:14px}.uhr>div{border-left:4px solid var(--c);padding-left:12px;display:grid;gap:8px}.uhr .chk{align-items:start}.uhr small{display:block;font-size:14px;color:var(--mute)}
+
+/* Ziele und Plan aus der KI */
+#planer{width:min(640px,calc(100vw - 16px))}#planer form{padding:0}#planer .bar h3{flex:1;font-size:26px}#planer .fold{margin-top:0}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.steps button{padding:6px 4px;font-family:var(--head);font-size:18px}.steps [aria-current]{background:var(--water);color:#fff}
+#planer .row{border:0;border-left:4px solid var(--line);border-radius:0;margin:0 0 12px;padding:2px 0 2px 12px}#planer legend{font-weight:600;padding:0 0 6px}#planer .lk{align-items:center;gap:4px 18px}#planer .f .chk{display:flex;align-self:end;min-height:46px;color:var(--ink)}#planer .chk input{min-height:22px}
+#planer textarea{resize:vertical}#planer form>.acts,#planer .fold .acts{margin-top:4px}#zerr:empty,#p-e:empty,#p-m:empty,#p-r:empty{display:none}#p-r{display:grid;gap:12px}#p-r p{margin:0}#p-text{font-size:14px;line-height:1.45}
+.warnbox,.okbox{border-radius:10px;padding:10px 14px;margin:0;background:light-dark(#fff1d6,#35290f)}.okbox{background:light-dark(#e6f4e6,#17301a)}.warnbox ul{margin:6px 0 10px;padding-left:18px}.warnbox button{background:var(--bg)}
+.wks .fold ul{list-style:none;padding:0;margin:0 0 10px}.wks li{padding:4px 0}.wks summary{font-size:18px;padding:8px 0}.wks small{color:var(--mute)}.fix .chk span{flex:1}
+.three{padding-left:22px;margin:14px 0 0}.three li{padding:3px 0}.olds{border-top:1px solid var(--line);padding:10px 0;justify-content:space-between;align-items:center}.start .text{min-height:0;padding:0 2px}
 
 /* Tabs Rennen und Termine */
 @media(max-width:600px){nav .in{gap:2px}nav a{flex:1 1 auto;max-width:none}}

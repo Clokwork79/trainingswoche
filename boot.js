@@ -29,7 +29,7 @@
     const s = $('#k-s'); if (s) s.textContent = sentence();
     const old = T.lastExport, days = old ? Math.round((new Date(today()) - new Date(old)) / 864e5) : null;
     $('#note').innerHTML = (st.notes.length ? `<p><b>Zwei Fassungen</b> (${st.notes.map(x => esc([x.title, dm(x.d)].filter(Boolean).join(', '))).join('; ')}): Es gilt die spätere Eingabe, die andere steht im Verlauf und im JSON-Export. <button class="text" data-k="seen">Verstanden</button></p>` : '')
-      + (fresh ? '<p>Es gibt eine neue Version der App. <button class="main" data-k="reload">Jetzt laden</button></p>' : reload ? '<p>Es gibt einen neuen Plan. <button class="text" data-k="reload">Neu laden</button></p>' : '')
+      + (fresh ? '<p>Es gibt eine neue Version der App. <button class="main" data-k="reload">Jetzt laden</button></p>' : reload ? '<p>Plan oder Ziele wurden auf einem anderen Gerät geändert. <button class="text" data-k="reload">Neu laden</button></p>' : '')
       + (started && st.last && !st.error && days !== null && days > 30 ? `<p>Dein letzter Export ist ${days} Tage her. Supabase macht im Gratis-Tarif keine Sicherungen. <button class="text" data-k="open">Exportieren</button></p>` : '');
   }
 
@@ -39,8 +39,10 @@
     const old = T.lastExport;
     $('#konto').innerHTML = `<div class="k"><h3 id="kt">Daten und Konto</h3><p id="k-s">${esc(sentence())}</p>${st.auth ? '' : loginForm}
       <div class="acts"><button data-k="sync">Jetzt abgleichen</button></div>
+      ${T.asked || T.plan ? `<h4>Plan und Ziele</h4><p class="sub">Ziele, Rennen und Werte für die Statistik eintragen oder einen neuen Abschnitt von einer KI schreiben lassen.</p>
+      <div class="acts"><button type="button" data-p="goals">Ziele und Werte</button><button type="button" data-p="next">Plan mit KI</button>${T.plan ? '<button type="button" data-p="old">Frühere Pläne</button>' : ''}</div>` : ''}
       <h4>Sicherung</h4><p class="sub">JSON enthält alles samt Plan und Verlauf und lässt sich wieder einlesen. CSV ist für Excel. ${old ? `Letzter Export am ${dm(old)}` : 'Noch nichts exportiert.'}</p>
-      <div class="acts"><button data-k="json">JSON exportieren</button><button data-k="csv">CSV exportieren</button><button data-k="pick">Sicherung einlesen</button></div><input id="k-f" type="file" accept=".json,application/json" hidden>
+      <div class="acts"><button data-k="json">JSON exportieren</button><button data-k="csv">CSV exportieren</button><button data-k="pick">Sicherung einlesen</button></div><input id="k-f" type="file" accept=".json,.txt,application/json,text/plain" hidden>
       <div id="k-m" role="status">${msg}</div>
       ${alone ? '' : `<h4>Auf den Startbildschirm</h4>${prompt ? '<div class="acts"><button data-k="install">Hinzufügen</button></div>' : `<p class="sub">${iOS ? 'In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.' : 'Im Browsermenü „Zum Startbildschirm hinzufügen“ oder „App installieren“ wählen.'}</p>`}`}
       ${st.auth ? `<details id="k-p"><summary>Passwort ändern</summary><form id="newpw" class="login"><input type="email" name="email" autocomplete="username" readonly hidden><label>Neues Passwort<input name="a" type="password" autocomplete="new-password"></label><label>Noch einmal<input name="b" type="password" autocomplete="new-password"></label><button>Passwort speichern</button><div id="perr" role="alert"></div></form></details>` : ''}
@@ -80,13 +82,13 @@
     else if (k === 'pick') $('#k-f').click();
     else if (k === 'plan' || k === 'noplan') { const f = file; file = null; await takeFile(f, k === 'plan'); }
     else if (k === 'install') { prompt?.prompt(); prompt = null; }
-    else if (k === 'out') { say('Letzter Abgleich …'); try { await T.signOut(); location.reload(); } catch (x) { say(`<p class="err">${esc(x.message)}</p>`); } }
+    else if (k === 'out') { say('Letzter Abgleich …'); try { await T.signOut(); PLANER.clear(); location.reload(); } catch (x) { say(`<p class="err">${esc(x.message)}</p>`); } }
   });
   document.addEventListener('change', async e => {
     if (e.target.id !== 'k-f' || !e.target.files[0]) return;
-    try { const f = T.parse(await e.target.files[0].text()); if (f.documents?.plan && T.plan) { file = f; say(`<p>Die Datei enthält auch einen Plan (${esc(f.documents.plan.stand || 'ohne Datum')}). Soll er den jetzigen ersetzen? Der alte bleibt im Verlauf.</p><div class="acts"><button data-k="plan">Plan ersetzen</button><button data-k="noplan">Nur Einträge</button></div>`); } else await takeFile(f, true); }
+    const text = await e.target.files[0].text(); e.target.value = ''; if (!/"trainingswoche-1"/.test(text) && PLANER.read(text).plan) { $('#konto').close(); PLANER.shared(text); return; }
+    try { const f = T.parse(text); if (f.documents?.plan && T.plan) { file = f; say(`<p>Die Datei enthält auch einen Plan (${esc(f.documents.plan.stand || 'ohne Datum')}). Soll er den jetzigen ersetzen? Der alte bleibt im Verlauf.</p><div class="acts"><button data-k="plan">Plan ersetzen</button><button data-k="noplan">Nur Einträge</button></div>`); } else await takeFile(f, true); }
     catch (x) { say(`<p class="err">${esc(x instanceof SyntaxError ? 'Die Datei ist kein gültiges JSON.' : x.message)}</p>`); }
-    e.target.value = '';
   });
   document.addEventListener('submit', async e => {
     if (e.target.id === 'newpw') {
@@ -102,14 +104,20 @@
 
   // ---------- Ablauf ----------
   function login() { $('#view').innerHTML = `<section class="start"><h2>Anmelden</h2>${CONFIG.url ? loginForm : '<p class="sub">Die Datenbank ist noch nicht eingetragen (config.js).</p>'}</section>`; }
-  function empty() { $('#view').innerHTML = `<section class="start"><h2>${T.asked ? 'Noch kein Plan' : 'Plan wird geladen …'}</h2><p class="sub">${T.asked ? 'Dein Konto ist leer. Lies unter „Daten und Konto“ deinen Plan oder deine Sicherung ein.' : 'Beim ersten Mal braucht die App Netz.'}</p>${T.asked ? '<div class="acts"><button class="main" data-k="open">Daten und Konto</button></div>' : ''}</section>`; }
+  function empty() { if (T.asked) PLANER.welcome($('#view')); else $('#view').innerHTML = '<section class="start"><h2>Plan wird geladen …</h2><p class="sub">Beim ersten Mal braucht die App Netz.</p></section>'; }
   function go() {
-    if (started) return; if (!T.ready) return login(); if (!T.plan) return empty();
-    started = true; window.PLAN = JSON.parse(JSON.stringify(T.plan.body)); document.querySelector('nav').hidden = false;
-    const s = document.createElement('script'); s.src = 'app.js'; s.onerror = () => { $('#state').textContent = 'Die App konnte nicht geladen werden. Lade die Seite neu.'; }; document.body.append(s);
+    if (started) return; if (!T.ready) return login(); if (!T.plan) { empty(); if (T.asked) incoming(); return; }
+    started = true; window.PLAN = PLANER.merge(T.plan.body, T.profile); document.querySelector('nav').hidden = false;
+    const s = document.createElement('script'); s.src = 'app.js'; s.onerror = () => { $('#state').textContent = 'Die App konnte nicht geladen werden. Lade die Seite neu.'; }; s.onload = incoming; document.body.append(s);
+  }
+  // Aus einer anderen App geteilt: Dateien der Uhr gehen in die App, Text ist die Antwort der KI
+  async function incoming() {
+    if (!/[?&]geteilt/.test(location.search)) return; history.replaceState(null, '', location.pathname + location.hash); const c = await caches.open('geteilt'), F = []; let text = '';
+    for (const k of await c.keys()) { const r = await c.match(k); if (k.url.endsWith('/text')) text = await r.text(); else F.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'Datei'))); await c.delete(k); }
+    if (F[0] && /\.(json|txt)$/i.test(F[0].name)) text = await F[0].text(); if (text) PLANER.shared(text); else if (F.length) window.APP?.files(F);
   }
   T.onStatus(() => { paint(); if (!started && T.ready) go(); });
-  T.onPlan(() => { if (started) { reload = true; paint(); } else go(); });
+  T.onPlan(() => { if (started) { reload = true; paint(); } else go(); }); T.onProfile(() => { if (started) { reload = true; paint(); } else go(); });
   (async () => {
     try { await T.resume(); } catch (e) { $('#state').textContent = 'Der Speicher auf diesem Gerät ist nicht erreichbar. Schließ andere Fenster der App und lade neu.'; return; }
     go(); T.sync();
