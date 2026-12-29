@@ -213,7 +213,9 @@
   }
   function coachToday() {
     const t = today(), open = all().filter(s => s.d === t && !S.sessions[s.id]), rows = open.map(advise), ch = rows.filter(r => r.a), ready = done().some(s => s.d === t);
-    const say = open.some(s => s.sport === 'race') ? 'Renntag, viel Spaß!' : !open.length ? (ready ? 'Stark, fertig für heute!' : ev(t) ? 'Viel Spaß heute!' : P.leer ? 'Und, was steht an?' : 'Heute ist frei.') : ch.length ? 'Heute etwas kürzer.' : 'Los geht’s!';
+    // Sprüche der Trainerfigur: antreibend, leicht trocken, kurz genug für die Sprechblase. Sie wechseln mit dem Datum.
+    const one = a => a[pd(t).getDate() % a.length], GO = { run: ['Schuhe an. Los.', 'Raus mit dir.', 'Lauf. Jetzt.'], swim: ['Ab ins Wasser.', 'Rein. Warm wird’s später.', 'Bahnen ziehen. Los.'], bike: ['Aufs Rad. Los.', 'Treten statt reden.', 'Antreten, nicht rollen.'] };
+    const say = open.some(s => s.sport === 'race') ? 'Renntag. Jetzt zählt’s.' : !open.length ? (ready ? one(['Drin. Morgen wieder.', 'Abgehakt. Geht doch.', 'Sitzt. Nächste, bitte.']) : ev(t) ? 'Viel Spaß. Morgen wieder.' : P.leer ? 'Na? Was steht an?' : one(['Frei. Nicht übertreiben.', 'Ruhetag. Zählt auch.', 'Pause. Morgen wird’s ernst.'])) : ch.length ? 'Kürzer. Trotzdem raus.' : open.length > 1 ? `${open.length} Sachen. Fang an.` : one(GO[open[0].sport] || ['Los, keine Ausreden.', 'Auf. Wird nicht leichter.']);
     const txt = ch.length ? `Dein längster Lauf der letzten 30 Tage waren ${n1(longest(t))} km, mehr als 10 % Sprung erhöht das Verletzungsrisiko.` : '';
     return { rows, ch, say, txt, ready };
   }
