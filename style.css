@@ -140,6 +140,7 @@ dialog form{padding:20px;display:grid;gap:14px}
 .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .f label,.wide{display:grid;gap:4px;font-size:15px;color:var(--mute);align-content:end}
 .f .wide{grid-column:1/-1}
+.f .drei{grid-template-columns:repeat(3,minmax(0,1fr))}
 input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:8px 12px;font-size:16px;color:var(--ink)}
 .acts{display:flex;flex-wrap:wrap;gap:8px}.acts .main{flex:1 1 180px}
 #err{color:var(--bad);font-weight:600}#err:empty{display:none}

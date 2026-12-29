@@ -1,8 +1,9 @@
 // Ziele, Prompt und Import. Aus den Zielen entsteht ein Prompt für eine beliebige KI, aus ihrer Antwort ein Plan für app.js.
 //   Ziele (documents/profile) { v, name, jahr (Geburtsjahr), g: m|w|'', ziel, sport: [swim…], tage: [0 = So … 6], stunden, stand: { woche, lauf, rad, kraul, text }, material, wuensche, achtung,
-//     rennen: [{ d, name, art, km, zeit, haupt, ok, x }], frei: [{ d, e, n }], koerper: { cm, kg, hrmax, hrruhe, ftp, vo2 }, laeufe: [{ d, km, zeit, voll }] (Rennen und Tests für die Statistik),
+//     rennen: [{ d, name, art, km, teile (eigene Strecken, siehe ART), zeit, haupt, ok, x }], frei: [{ d, e, n }], koerper: { cm, kg, hrmax, hrsw (Schwellenpuls), hrruhe, ftp, vo2 }, laeufe: [{ d, km, zeit, voll }] (Rennen und Tests für die Statistik),
 //     gewicht: { an, fett, start, seit, ziel, bis }, auftrag: { start, wochen, offen } }
 //   Plan (documents/plan) mit ki: true stammt aus diesem Import. Rennen, freie Tage und Gewichtsziel kommen dann erst beim Start aus den Zielen dazu (merge).
+//     leer: true heißt ohne Trainingsplan, nur zum Eintragen. Die leeren Wochen entstehen bei jedem Start neu, zwölf in die Zukunft.
 //   Antwort der KI: Format „trainingsplan-1“, beschrieben in FORMAT unten. Gelesen wird großzügig, damit kleine Fehler der KI nicht stören.
 {
   const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -18,23 +19,25 @@
   const pace = m => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   const SP = { swim: ['Schwimmen', 'schwimmen'], bike: ['Rad', 'rad'], run: ['Laufen', 'laufen'], gym: ['Kraft', 'kraft'], yoga: ['Yoga, Dehnen', 'yoga'] };
-  // Rennarten: Name, Strecken in km [Schwimmen, Rad, Lauf] oder die Sportart, wenn die Strecke eingetragen wird
+  // Rennarten: Name, Strecken in km [Schwimmen, Rad, Lauf] oder die Sportart, wenn die Strecke eingetragen wird. tri und dua haben drei eigene Strecken (r.teile)
   const ART = {
-    sprint: ['Triathlon, Sprint', [.75, 20, 5]], olymp: ['Triathlon, olympisch', [1.5, 40, 10]], mittel: ['Triathlon, Mitteldistanz (70.3)', [1.9, 90, 21.1]], lang: ['Triathlon, Langdistanz', [3.8, 180, 42.2]],
+    sprint: ['Triathlon, Sprint', [.75, 20, 5]], olymp: ['Triathlon, olympisch', [1.5, 40, 10]], mittel: ['Triathlon, Mitteldistanz (70.3)', [1.9, 90, 21.1]], lang: ['Triathlon, Langdistanz', [3.8, 180, 42.2]], tri: ['Triathlon, andere Strecken', 'tri'], dua: ['Duathlon', 'dua'],
     k5: ['Lauf, 5 km', [0, 0, 5]], k10: ['Lauf, 10 km', [0, 0, 10]], hm: ['Halbmarathon', [0, 0, 21.1]], m: ['Marathon', [0, 0, 42.2]], lauf: ['Lauf, andere Strecke', 'run'], rad: ['Radrennen', 'bike'], schwimm: ['Schwimmen', 'swim'], sonst: ['Etwas anderes', null]
   };
-  const dist = r => { const a = ART[r.art]?.[1]; return Array.isArray(a) ? a : a && r.km ? ['swim', 'bike', 'run'].map(s => s === a ? r.km : 0) : null; };
-  const distText = r => { const d = dist(r); return !d ? '' : ['Schwimmen', 'Rad', 'Lauf'].map((s, i) => d[i] && `${n2(d[i])} km ${s}`).filter(Boolean).join(', '); };
-  // Zielzeit in Minuten: 5:59 sind Stunden, 24:30 sind Minuten
-  const zeit = s => { const p = String(s || '').replace(/[^\d:]/g, '').split(':').map(Number); if (!p[0] || p.length < 2 || p.some(isNaN)) return null; return p.length === 3 ? p[0] * 60 + p[1] + p[2] / 60 : p[0] < 10 ? p[0] * 60 + p[1] : p[0] + p[1] / 60; };
-  const kurz = s => { const w = s.replace(/ironman|70\.3|halbmarathon|marathon|triathlon|lauf\b|\b20\d\d\b|\d+([.,]\d+)? ?km|sprint|olympisch\w*|mitteldistanz|langdistanz/gi, ' ').split(/[^\p{L}\d’'-]+/u).filter(x => x.length > 1); return (w[0] || s).slice(0, 14); };
+  const TEILE = { tri: ['Schwimmen', 'Rad', 'Lauf'], dua: ['Lauf', 'Rad', 'Lauf'] };
+  const dist = r => { const a = ART[r.art]?.[1], t = (r.teile || []).map(Number); if (TEILE[a]) return !t.some(Boolean) ? null : a === 'tri' ? t : [0, t[1], t[0] + t[2]]; return Array.isArray(a) ? a : a && r.km ? ['swim', 'bike', 'run'].map(s => s === a ? r.km : 0) : null; };
+  const distText = r => { const d = dist(r); if (d && r.art === 'dua') return TEILE.dua.map((s, i) => r.teile[i] && `${n2(r.teile[i])} km ${s}`).filter(Boolean).join(', '); return !d ? '' : ['Schwimmen', 'Rad', 'Lauf'].map((s, i) => d[i] && `${n2(d[i])} km ${s}`).filter(Boolean).join(', '); };
+  // Zeit in Minuten: 5:59 sind Stunden, 24:30 sind Minuten. Mit lo und hi (Minuten, die für die Strecke überhaupt denkbar sind) gilt die Lesart, die passt: 10:30 auf der Langdistanz sind Stunden
+  const zeit = (s, lo, hi) => { const p = String(s || '').replace(/[^\d:]/g, '').split(':').map(Number); if (p.length < 2 || p.some(isNaN) || !p.some(Boolean)) return null; if (p.length === 3) return p[0] * 60 + p[1] + p[2] / 60; const A = [p[0] * 60 + p[1], p[0] + p[1] / 60]; if (p[0] >= 10) A.reverse(); return lo && !(A[0] >= lo && A[0] <= hi) && A[1] >= lo && A[1] <= hi ? A[1] : A[0]; };
+  const laufzeit = x => zeit(x.zeit, x.km * 2.4, x.km * 15), zielzeit = r => { const d = dist(r); return d ? zeit(r.zeit, d[0] * 11 + d[1] * 1.05 + d[2] * 2.4, d[0] * 60 + d[1] * 7 + d[2] * 15 + 20) : zeit(r.zeit); };
+  const kurz = s => { const w = s.replace(/(?<!\p{L})(ironman|70\.3|halbmarathon|marathon|triathlon|duathlon|lauf|20\d\d|\d+([.,]\d+)? ?km|sprint|olympisch\p{L}*|mitteldistanz|langdistanz)(?!\p{L})/giu, ' ').split(/[^\p{L}\d’'-]+/u).map(x => x.replace(/^-+|-+$/g, '')).filter(x => x.length > 1), a = w[0] || s; return (a.length > 14 ? a.replace(/(halbmarathon|marathon|triathlon|lauf)$/i, '') || a : a).slice(0, 14); };
   const hauptRennen = Z => { const R = (Z?.rennen || []).filter(r => r.d && r.name).sort((a, b) => a.d < b.d ? -1 : 1), t = today(); return R.find(r => r.haupt && r.d >= t) || R.filter(r => r.d >= t).at(-1) || R.find(r => r.haupt) || R.at(-1); };
 
   // ---------- Plan und Ziele zusammenführen ----------
   function merge(body, Z) {
-    const P = copy(body), ki = !!P.ki; if (!Z) return P;
+    const P = copy(body), ki = !!P.ki; if (P.leer) { const a = P.start, N = diff(a, monday(today())) / 7 + 13; P.weeks = [...Array(Math.max(1, N))].map((_, i) => ({ w: i + 1, mo: plus(a, i * 7), end: plus(a, i * 7 + 6), name: '', note: '', sessions: [] })); P.end = P.weeks.at(-1).end; } if (!Z) return P;
     const have = new Set((P.races || []).map(r => r.d)), haupt = hauptRennen(Z), R = (Z.rennen || []).filter(r => r.d && r.name && !have.has(r.d));
-    P.races = [...(P.races || []), ...R.map((r, i) => ({ d: r.d, short: kurz(r.name), name: r.name, row: i % 3, auto: true, main: ki && r === haupt, reg: r.ok ? true : 'offen', info: [['Art', ART[r.art]?.[0]], ['Strecke', distText(r)], ['Dein Ziel', r.zeit && `${r.zeit}${/^\d+:\d+$/.test(r.zeit) && zeit(r.zeit) >= 60 ? ' h' : ''}`], ['Notiz', r.x]].filter(x => x[1]) }))].sort((a, b) => a.d < b.d ? -1 : 1);
+    P.races = [...(P.races || []), ...R.map((r, i) => ({ d: r.d, short: kurz(r.name), name: r.name, row: i % 3, auto: true, main: ki && r === haupt, reg: r.ok ? true : 'offen', info: [['Art', ART[r.art]?.[0]], ['Strecke', distText(r)], ['Dein Ziel', r.zeit && `${r.zeit}${/^\d+:\d+$/.test(r.zeit) && zielzeit(r) >= 60 ? ' h' : ''}`], ['Notiz', r.x]].filter(x => x[1]) }))].sort((a, b) => a.d < b.d ? -1 : 1);
     for (const r of R) { const k = P.weeks.find(k => r.d >= k.mo && r.d <= k.end); if (!k) continue; const d = dist(r); k.sessions = [...k.sessions.filter(s => s.sport !== 'race' || s.d !== r.d), clean({ id: `r-${r.d}`, d: r.d, w: k.w, sport: 'race', key: 'race', title: r.name, core: true, km: d && !d[0] && !d[1] ? d[2] : null, meta: distText(r), steps: [], note: r.x })]; for (const s of k.sessions) { s.steps ||= []; s.note ||= ''; s.meta ||= ''; } }
     const seen = new Set((P.events || []).map(e => e.d)); P.events = [...(P.events || []), ...(Z.frei || []).filter(e => e.d && e.n && !seen.has(e.d)).map(e => clean({ d: e.d, e: e.e && e.e > e.d ? e.e : null, n: e.n, short: e.n.slice(0, 14), trip: true }))].sort((a, b) => a.d < b.d ? -1 : 1);
     if (!ki) return P;
@@ -44,7 +47,7 @@
       P.corridor = { hi: [[G.seit, G.start + .5], [G.bis, G.ziel + 1]], lo: [[G.seit, G.start - .5], [G.bis, G.ziel - 1]] }; P.wEnd = G.bis;
       P.prose = { ...P.prose, weight: `Von ${n1(G.start)} kg am ${dm(G.seit)} auf ${n1(G.ziel)} kg bis ${full(G.bis)}. Alles im grünen Bereich ist gut.` };
     }
-    const d = haupt && dist(haupt); if (d) P.course = { auto: true, name: haupt.name, d: haupt.d, dist: d, t1: d[0] && d[1] ? (d[1] > 60 ? 6 : 3) : 0, t2: d[1] && d[2] ? (d[1] > 60 ? 4 : 2) : 0, goal: haupt.zeit && zeit(haupt.zeit), zeit: haupt.zeit };
+    const d = haupt && dist(haupt); if (d) P.course = { auto: true, name: haupt.name, d: haupt.d, dist: d, t1: haupt.art === 'dua' ? 2 : d[0] && d[1] ? (d[1] > 60 ? 6 : 3) : 0, t2: d[1] && d[2] ? (d[1] > 60 ? 4 : 2) : 0, goal: haupt.zeit && zielzeit(haupt), zeit: haupt.zeit };
     return P;
   }
 
@@ -54,8 +57,8 @@
 {
   "format": "trainingsplan-1",
   "hinweise": ["Kurzer Satz zu einer Annahme oder etwas, das ich wissen sollte"],
-  "zwischenziele": [{ "datum": "${plus(start, 27)}", "text": "5 km am Stück laufen, ohne Pause" }],
-  "uebungen": { "Abschlagschwimmen": "Ein Arm wartet vorn gestreckt, bis die andere Hand ihn berührt." },
+  "zwischenziele": [{ "datum": "${plus(start, 27)}", "text": "${S.includes('run') ? '5 km am Stück laufen, ohne Pause' : S.includes('swim') ? '400 m am Stück kraulen' : '60 km am Stück fahren'}" }],
+  "uebungen": { ${S.includes('swim') ? '"Abschlagschwimmen": "Ein Arm wartet vorn gestreckt, bis die andere Hand ihn berührt."' : S.includes('bike') && !S.includes('run') ? '"Hohe Trittfrequenz": "Leichter Gang, 95 bis 100 Umdrehungen pro Minute, die Hüfte bleibt ruhig."' : '"Steigerungslauf": "Über 80 Meter immer schneller werden, dann locker austrudeln."'} },
   "wochen": [
     {
       "montag": "${start}",
@@ -88,14 +91,15 @@ Die Felder:
       return `Woche ab ${dm(mo)}: ${pl(D.length, 'Einheit', 'Einheiten')}, ${n1(h)} Stunden${pn ? `, geplant waren ${pn} wichtige` : ''}${D.map(s => `\n- ${wd(s.d)} ${name(s.sport)}${s.title && s.title !== name(s.sport) ? ` (${s.title})` : ''}: ${[s.km && `${n2(s.km)} km`, s.m && `${s.m} m`, s.min && `${Math.round(s.min)} min`, s.km && s.min && s.sport === 'run' && `${pace(s.min / s.km)} min/km`, s.crawl && `${s.crawl} m Kraul am Stück`, s.hr && `Puls im Schnitt ${s.hr}`, s.half && `erste Hälfte ${s.half[0]}, zweite ${s.half[1]}`].filter(Boolean).join(', ') || 'ohne Werte'}${s.note ? `. Notiz: ${String(s.note).slice(0, 160)}` : ''}`).join('')}${A.some(s => s.status === 'skip') ? `\n- Ausgefallen: ${A.filter(s => s.status === 'skip').map(s => `${WD[pd(s.d).getDay()]} ${s.title || name(s.sport)}`).join(', ')}` : ''}`;
     }).join('\n');
   }
+  const std = x => `${n1(x)} ${+x === 1 ? 'Stunde' : 'Stunden'}`;
   function prompt(Z, start, weeks, P) {
     const S = Object.keys(SP).filter(s => Z.sport.includes(s)), st = Z.stand || {}, K = Z.koerper || {}, days = [1, 2, 3, 4, 5, 6, 0].filter(d => Z.tage.includes(d)), end = plus(start, weeks * 7 - 1), L = [];
     const R = [...(P && !P.ki ? P.races.filter(r => !(Z.rennen || []).some(x => x.d === r.d)).map(r => ({ d: r.d, name: r.name, plan: true, haupt: r.short === P.goal })) : []), ...(Z.rennen || [])].filter(r => r.d && r.name && r.d >= start).sort((a, b) => a.d < b.d ? -1 : 1), H = R.find(r => r.plan && r.haupt) || hauptRennen(Z);
     const add = (k, v) => { if (v || v === 0) L.push(`- ${k}: ${String(v).trim()}`); }, log = lately(P), rec = log ? Object.values(T().data('sessions')).filter(s => s.status === 'done' && s.d <= today() && s.d >= plus(monday(today()), -28)) : [], prev = P ? P.weeks.filter(k => k.mo < start && diff(k.mo, start) <= 14) : [];
-    add('Alter', age(Z)); add('Geschlecht', { m: 'männlich', w: 'weiblich' }[Z.g]); add('Mein Ziel', Z.ziel); add('Sportarten im Plan', S.map(s => SP[s][0]).join(', ')); add('Trainingstage', `${days.map(d => WD[d]).join(', ')}${days.length < 7 ? '. An den anderen Tagen ist frei.' : ''}`); add('Zeit', `höchstens ${n1(Z.stunden)} Stunden pro Woche`);
+    add('Alter', age(Z)); add('Geschlecht', { m: 'männlich', w: 'weiblich' }[Z.g]); add('Mein Ziel', Z.ziel); add('Sportarten im Plan', S.map(s => SP[s][0]).join(', ')); add('Trainingstage', `${days.map(d => WD[d]).join(', ')}${days.length < 7 ? '. An den anderen Tagen ist frei.' : ''}`); add('Zeit', `höchstens ${std(Z.stunden)} pro Woche`);
     // Angaben aus dem Formular nur, solange noch kein echtes Training dafür eingetragen ist
-    if (rec.length < 8) add('Zuletzt im Schnitt', (st.woche || st.woche === 0) && `${n1(st.woche)} Stunden Sport pro Woche`); if (S.includes('run') && !rec.some(s => s.sport === 'run' && s.km)) add('Längster Lauf der letzten Wochen', st.lauf && `${n1(st.lauf)} km`); if (S.includes('bike') && !rec.some(s => s.sport === 'bike' && s.km)) add('Längste Radfahrt der letzten Wochen', st.rad && `${n1(st.rad)} km`); if (S.includes('swim') && !rec.some(s => s.crawl)) add('Kraul am Stück', (st.kraul || st.kraul === 0) && `${st.kraul} m`);
-    add('Rennen und Tests', (Z.laeufe || []).filter(x => x.km && x.zeit).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 6).map(x => `${n1(x.km)} km in ${x.zeit}${x.d ? ` (${full(x.d)})` : ''}${x.voll === false ? ', nicht am Limit' : ''}`).join('; ')); add('Puls', [K.hrmax && `Maximum ${K.hrmax}`, K.hrruhe && `Ruhe ${K.hrruhe}`].filter(Boolean).join(', ')); if (S.includes('bike')) add('Leistung am Rad', K.ftp && `${K.ftp} Watt über eine Stunde (FTP)`);
+    if (rec.length < 8) add('Zuletzt im Schnitt', (st.woche || st.woche === 0) && `${std(st.woche)} Sport pro Woche`); if (S.includes('run') && !rec.some(s => s.sport === 'run' && s.km)) add('Längster Lauf der letzten Wochen', st.lauf && `${n1(st.lauf)} km`); if (S.includes('bike') && !rec.some(s => s.sport === 'bike' && s.km)) add('Längste Radfahrt der letzten Wochen', st.rad && `${n1(st.rad)} km`); if (S.includes('swim') && !rec.some(s => s.crawl)) add('Kraul am Stück', (st.kraul || st.kraul === 0) && `${st.kraul} m`);
+    add('Rennen und Tests', (Z.laeufe || []).filter(x => x.km && x.zeit).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 6).map(x => `${n1(x.km)} km in ${x.zeit}${x.d ? ` (${full(x.d)})` : ''}${x.voll === false ? ', nicht am Limit' : ''}`).join('; ')); add('Puls', [K.hrmax && `Maximum ${K.hrmax}`, K.hrsw && `Schwelle ${K.hrsw}`, K.hrruhe && `Ruhe ${K.hrruhe}`].filter(Boolean).join(', ')); if (S.includes('bike')) add('Leistung am Rad', K.ftp && `${K.ftp} Watt über eine Stunde (FTP)`);
     add('Weitere Werte', st.text); add('Material', Z.material); add('Wünsche und feste Termine', Z.wuensche); add('Bitte beachten', Z.achtung);
     const free = (Z.frei || []).filter(e => e.d && (e.e || e.d) >= start && e.d <= end), h = H && H.d >= start ? Math.floor(diff(start, H.d) / 7) + 1 : 0;
     return `Du bist ein erfahrener Trainer für Ausdauersport. Schreib mir einen Trainingsplan und gib ihn als JSON aus, damit meine Trainings-App ihn einlesen kann. Heute ist ${full(today())}.
@@ -112,11 +116,11 @@ ${h ? (h <= weeks ? `Das Hauptziel liegt in Woche ${h} dieses Plans.` : `Das Hau
 
 Regeln:
 1. Nur die genannten Sportarten und Trainingstage. Mindestens ein Tag pro Woche bleibt frei.
-2. Fang dort an, wo ich wirklich stehe. Steigere den Umfang höchstens um etwa 10 % pro Woche. Der lange Lauf wird höchstens 10 % länger als der längste der vier Wochen davor. Jede dritte oder vierte Woche ist leichter.
+2. Fang dort an, wo ich wirklich stehe. Steigere den Umfang höchstens um etwa 10 % pro Woche.${S.includes('run') ? ' Der lange Lauf wird höchstens 10 % länger als der längste der vier Wochen davor.' : ''} Jede dritte oder vierte Woche ist leichter.
 3. Das meiste ist locker. Höchstens zwei anstrengende Einheiten pro Woche, nie an zwei Tagen hintereinander.
 4. Vor dem Hauptziel nimmst du den Umfang zurück. Andere Rennen laufen als Training mit, davor nur ein, zwei ruhige Tage. Am Renntag planst du nichts, das Rennen trägt die App selbst ein.
-5. Radfahren mit direktem Lauf danach sind zwei Einheiten am selben Tag.
-6. Schreib auf Deutsch, per Du, kurz und ohne Fachkürzel. Tempo und Puls nennst du nur, wenn du sie aus meinen Werten ableiten kannst, sonst beschreibst du die Anstrengung („du kannst dich dabei unterhalten“).
+5. ${S.includes('bike') && S.includes('run') ? 'Radfahren mit direktem Lauf danach sind zwei Einheiten am selben Tag.' : 'Jede Einheit bekommt einen eigenen Eintrag, auch wenn zwei am selben Tag liegen.'}
+6. Schreib auf Deutsch mit ä, ö, ü und ß, per Du, kurz und ohne Fachkürzel. Tempo und Puls nennst du nur, wenn du sie aus meinen Werten ableiten kannst, sonst beschreibst du die Anstrengung („du kannst dich dabei unterhalten“).
 7. Nichts zu Ernährung, Gewicht oder Medikamenten.
 8. Frag nicht nach. Fehlt dir etwas, nimm die vorsichtigere Variante und schreib die Annahme in "hinweise".${minor(Z) ? '\n9. Ich bin unter 18. Plane kürzere lange Einheiten, mehr Abwechslung und weniger harte Belastung als bei Erwachsenen.' : ''}${Z.achtung ? `\n${minor(Z) ? 10 : 9}. Was unter „Bitte beachten“ steht, geht vor. Ersetz im Zweifel eine Einheit durch etwas Schonenderes.` : ''}
 
@@ -259,7 +263,7 @@ ${FORMAT(S, start)}`;
     const st = Z.stand || {}, G = Z.gewicht || {}, P = T()?.plan?.body, S = Z.sport, K = Z.koerper || {}, dec = 'inputmode="decimal"', fix = P && !P.ki ? P.races || [] : [];
     return `<form id="ziele" novalidate><div class="f">${inp('name', 'Vorname', Z.name)}${inp('jahr', 'Geburtsjahr', Z.jahr, 'inputmode="numeric" data-re')}${area('ziel', 'Was willst du erreichen?', Z.ziel, 'z. B. im September meinen ersten Triathlon schaffen')}</div>
       <h4>Rennen</h4>${fix.length ? `<p class="sub">Aus deinem Plan: ${fix.filter(r => r.d >= today()).map(r => esc(r.short || r.name)).join(', ') || 'keine mehr'}.</p>` : ''}
-      ${Z.rennen.map((r, i) => `<fieldset class="row"><legend>${esc(r.name || `Rennen ${i + 1}`)}</legend><div class="f">${inp(`r${i}-name`, 'Name', r.name, 'placeholder="z. B. Triathlon Heilbronn"', 'wide')}<label class="wide">Art<select name="r${i}-art" data-re>${Object.entries(ART).map(([k, a]) => `<option value="${k}"${r.art === k ? ' selected' : ''}>${a[0]}</option>`).join('')}</select></label>${typeof ART[r.art]?.[1] === 'string' ? inp(`r${i}-km`, 'Strecke (km)', r.km, dec, 'wide') : ''}${inp(`r${i}-d`, 'Datum', r.d, 'type="date"')}${inp(`r${i}-zeit`, 'Zielzeit, freiwillig', r.zeit, 'placeholder="z. B. 2:45"')}</div>
+      ${Z.rennen.map((r, i) => `<fieldset class="row"><legend>${esc(r.name || `Rennen ${i + 1}`)}</legend><div class="f">${inp(`r${i}-name`, 'Name', r.name, 'placeholder="z. B. Triathlon Heilbronn"', 'wide')}<label class="wide">Art<select name="r${i}-art" data-re>${Object.entries(ART).map(([k, a]) => `<option value="${k}"${r.art === k ? ' selected' : ''}>${a[0]}</option>`).join('')}</select></label>${TEILE[ART[r.art]?.[1]] ? `<div class="f drei wide">${TEILE[r.art].map((s, j) => inp(`r${i}-t${j}`, `${s} (km)`, r.teile?.[j] ?? '', dec)).join('')}</div>` : typeof ART[r.art]?.[1] === 'string' ? inp(`r${i}-km`, 'Strecke (km)', r.km, dec, 'wide') : ''}${inp(`r${i}-d`, 'Datum', r.d, 'type="date"')}${inp(`r${i}-zeit`, 'Zielzeit, freiwillig', r.zeit, `placeholder="${{ k5: '24:30', k10: '52:00', lauf: '1:15:00', schwimm: '35:00', lang: '11:30' }[r.art] || '2:45'}"`)}</div>
         <div class="lk"><label class="chk"><input type="radio" name="haupt" value="${i}"${r.haupt ? ' checked' : ''}> Hauptziel</label><label class="chk"><input type="checkbox" name="r${i}-ok"${r.ok ? ' checked' : ''}> Angemeldet</label><button type="button" class="text" data-p="rdel" data-i="${i}">Entfernen</button></div></fieldset>`).join('')}
       <div class="acts"><button type="button" data-p="radd">+ Rennen</button></div>
       <h4>Training</h4><div class="f">${chips('sport', 'Sportarten', Object.entries(SP).map(([k, a]) => [k, a[0], k]), S)}${chips('tage', 'An welchen Tagen kannst du?', [1, 2, 3, 4, 5, 6, 0].map(d => [d, WD[d]]), Z.tage, 'seven')}
@@ -268,7 +272,7 @@ ${FORMAT(S, start)}`;
         ${area('text', 'Erfahrung', st.text, 'z. B. laufe seit zwei Jahren, früher im Schwimmverein')}${area('material', 'Material', Z.material, 'z. B. Rennrad, Rolle, Hallenbad in der Nähe, Pulsuhr')}${area('wuensche', 'Wünsche und feste Termine', Z.wuensche, 'z. B. dienstags Fußball, lange Einheiten am Wochenende')}${area('achtung', 'Bitte beachten', Z.achtung, 'z. B. Verletzungen oder was der Arzt gesagt hat')}</div>
         <h4>Unterwegs oder verhindert</h4>${(Z.frei || []).map((e, i) => `<div class="f row">${inp(`e${i}-n`, 'Was', e.n, '', 'wide')}${inp(`e${i}-d`, 'Von', e.d, 'type="date"')}${inp(`e${i}-e`, 'Bis', e.e, 'type="date"')}<button type="button" class="text" data-p="edel" data-i="${i}">Entfernen</button></div>`).join('')}<div class="acts"><button type="button" data-p="eadd">+ Zeitraum</button></div></details>
       <details class="fold" data-f="werte"${fo.has('werte') ? ' open' : ''}><summary>Werte für die Statistik, freiwillig</summary><p class="sub">Je mehr drinsteht, desto mehr kann die App ausrechnen. Größe und Gewicht bleiben in deinem Konto und gehen nicht an die KI.</p>
-        <div class="f"><label>Geschlecht<select name="g">${[['', 'keine Angabe'], ['w', 'weiblich'], ['m', 'männlich']].map(([a, b]) => `<option value="${a}"${Z.g === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label>${inp('cm', 'Größe (cm)', K.cm, dec)}${inp('kg', 'Gewicht (kg)', K.kg, dec)}${inp('vo2', 'VO₂max laut Uhr', K.vo2, dec)}${inp('hrmax', 'Maximalpuls, gemessen', K.hrmax, dec)}${inp('hrruhe', 'Ruhepuls', K.hrruhe, dec)}${S.includes('bike') ? inp('ftp', 'Rad: Watt über eine Stunde (FTP)', K.ftp, dec, 'wide') : ''}</div>
+        <div class="f"><label>Geschlecht<select name="g">${[['', 'keine Angabe'], ['w', 'weiblich'], ['m', 'männlich']].map(([a, b]) => `<option value="${a}"${Z.g === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label>${inp('cm', 'Größe (cm)', K.cm, dec)}${inp('kg', 'Gewicht (kg)', K.kg, dec)}${inp('vo2', 'VO₂max laut Uhr', K.vo2, dec)}${inp('hrsw', 'Schwellenpuls laut Uhr', K.hrsw, dec)}${inp('hrmax', 'Maximalpuls, gemessen', K.hrmax, dec)}${inp('hrruhe', 'Ruhepuls', K.hrruhe, dec)}${S.includes('bike') ? inp('ftp', 'Rad: Watt über eine Stunde (FTP)', K.ftp, dec, 'wide') : ''}</div>
         <h4>Gelaufene Rennen und Tests</h4><p class="sub">Daraus kommen VO₂max, Trainingstempo und Prognosen. Zwei verschiedene Strecken sind besser als eine.</p>${(Z.laeufe || []).map((x, i) => `<div class="f row">${inp(`l${i}-km`, 'Strecke (km)', x.km, dec)}${inp(`l${i}-zeit`, 'Zeit', x.zeit, 'placeholder="24:30 oder 1:52:10"')}${inp(`l${i}-d`, 'Datum', x.d, 'type="date"')}<label class="chk"><input type="checkbox" name="l${i}-voll"${x.voll === false ? '' : ' checked'}> Voll gelaufen</label><button type="button" class="text" data-p="ldel" data-i="${i}">Entfernen</button></div>`).join('')}<div class="acts"><button type="button" data-p="ladd">+ Lauf</button></div>
         <h4>Gewicht verfolgen</h4><label class="chk"><input type="checkbox" name="g-an" data-re${G.an ? ' checked' : ''}> Gewicht in der App mitschreiben</label>
         ${G.an ? `<label class="chk"><input type="checkbox" name="g-fett"${G.fett ? ' checked' : ''}> Auch Körperfett</label>${minor(Z) ? '' : `<p class="sub">Ein Zielgewicht ist freiwillig. Ohne siehst du nur den Verlauf.</p><div class="f">${inp('g-ziel', 'Zielgewicht (kg)', G.ziel, dec)}${inp('g-bis', 'Bis', G.bis, 'type="date"')}</div>`}` : ''}</details>
@@ -279,16 +283,16 @@ ${FORMAT(S, start)}`;
     const f = $('#ziele'); if (!f) return; const D = new FormData(f), v = Object.fromEntries(D), g = k => String(v[k] ?? '').trim();
     Object.assign(Z, { name: g('name'), jahr: dez(v.jahr), g: g('g'), ziel: g('ziel'), sport: D.getAll('sport'), tage: D.getAll('tage').map(Number), stunden: dez(v.stunden), material: g('material'), wuensche: g('wuensche'), achtung: g('achtung') });
     Z.stand = { ...Z.stand, woche: dez(v.woche), text: g('text'), ...('lauf' in v ? { lauf: dez(v.lauf) } : {}), ...('rad' in v ? { rad: dez(v.rad) } : {}), ...('kraul' in v ? { kraul: dez(v.kraul) } : {}) };
-    Z.koerper = { ...Z.koerper, ...Object.fromEntries(['cm', 'kg', 'vo2', 'hrmax', 'hrruhe', 'ftp'].filter(k => k in v).map(k => [k, dez(v[k])])) }; Z.laeufe = (Z.laeufe || []).map((x, i) => ({ d: g(`l${i}-d`), km: dez(v[`l${i}-km`]), zeit: g(`l${i}-zeit`), voll: `l${i}-voll` in v }));
-    Z.rennen = Z.rennen.map((r, i) => ({ name: g(`r${i}-name`), d: g(`r${i}-d`), art: g(`r${i}-art`), km: `r${i}-km` in v ? dez(v[`r${i}-km`]) : r.km || '', zeit: g(`r${i}-zeit`), x: r.x || '', haupt: v.haupt === String(i), ok: `r${i}-ok` in v }));
+    Z.koerper = { ...Z.koerper, ...Object.fromEntries(['cm', 'kg', 'vo2', 'hrsw', 'hrmax', 'hrruhe', 'ftp'].filter(k => k in v).map(k => [k, dez(v[k])])) }; Z.laeufe = (Z.laeufe || []).map((x, i) => ({ d: g(`l${i}-d`), km: dez(v[`l${i}-km`]), zeit: g(`l${i}-zeit`), voll: `l${i}-voll` in v }));
+    Z.rennen = Z.rennen.map((r, i) => ({ name: g(`r${i}-name`), d: g(`r${i}-d`), art: g(`r${i}-art`), km: `r${i}-km` in v ? dez(v[`r${i}-km`]) : r.km || '', teile: `r${i}-t0` in v ? [0, 1, 2].map(j => dez(v[`r${i}-t${j}`])) : r.teile || [], zeit: g(`r${i}-zeit`), x: r.x || '', haupt: v.haupt === String(i), ok: `r${i}-ok` in v }));
     Z.frei = Z.frei.map((e, i) => ({ n: g(`e${i}-n`), d: g(`e${i}-d`), e: g(`e${i}-e`) })); const G = Z.gewicht || {}; Z.gewicht = 'g-an' in v ? { ...G, an: true, fett: 'g-fett' in v, ...('g-ziel' in v ? { ziel: dez(v['g-ziel']), bis: g('g-bis') } : {}) } : { ...G, an: false }; draft();
   }
   function check(all) {
     Z.rennen = Z.rennen.filter(r => r.name || r.d); Z.frei = Z.frei.filter(e => e.n || e.d); const G = Z.gewicht, K = Z.koerper; Z.laeufe = (Z.laeufe || []).filter(x => x.km || x.zeit); if (Z.rennen.length === 1) Z.rennen[0].haupt = true;
     if (Z.rennen.some(r => !r.name || !isDate(r.d))) return 'Jedes Rennen braucht einen Namen und ein Datum.'; if (Z.frei.some(e => !e.n || !isDate(e.d))) return 'Jeder Zeitraum braucht einen Namen und einen Beginn.'; if (Z.frei.some(e => e.e && e.e < e.d)) return 'Ein Zeitraum endet vor seinem Beginn.';
     if (Z.jahr !== '' && !(age(Z) >= 6 && age(Z) <= 100)) return 'Das Geburtsjahr passt nicht.';
-    if (Z.laeufe.some(x => !x.km || !zeit(x.zeit))) return 'Jeder Lauf braucht Strecke und Zeit, zum Beispiel 5 und 24:30.'; const v = Z.laeufe.find(x => { const p = zeit(x.zeit) / x.km; return p < 2.4 || p > 15; }); if (v) return `${n1(v.km)} km in ${v.zeit} kann nicht stimmen. Schreib Minuten:Sekunden oder Stunden:Minuten:Sekunden.`;
-    for (const [k, a, b, t] of [['cm', 100, 230, 'Die Größe'], ['kg', 25, 300, 'Das Gewicht'], ['hrmax', 120, 230, 'Der Maximalpuls'], ['hrruhe', 30, 110, 'Der Ruhepuls'], ['ftp', 50, 500, 'Der FTP-Wert'], ['vo2', 15, 90, 'Der VO₂max-Wert']]) if (K[k] && !(K[k] >= a && K[k] <= b)) return `${t} passt nicht.`;
+    if (Z.laeufe.some(x => !x.km || !laufzeit(x))) return 'Jeder Lauf braucht Strecke und Zeit, zum Beispiel 5 und 24:30.'; const v = Z.laeufe.find(x => { const p = laufzeit(x) / x.km; return p < 2.4 || p > 15; }); if (v) return `${n1(v.km)} km in ${v.zeit} kann nicht stimmen. Schreib Minuten:Sekunden oder Stunden:Minuten:Sekunden.`;
+    for (const [k, a, b, t] of [['cm', 100, 230, 'Die Größe'], ['kg', 25, 300, 'Das Gewicht'], ['hrmax', 120, 230, 'Der Maximalpuls'], ['hrsw', 90, 215, 'Der Schwellenpuls'], ['hrruhe', 30, 110, 'Der Ruhepuls'], ['ftp', 50, 500, 'Der FTP-Wert'], ['vo2', 15, 90, 'Der VO₂max-Wert']]) if (K[k] && !(K[k] >= a && K[k] <= b)) return `${t} passt nicht.`; if (K.hrsw && K.hrmax && K.hrsw >= K.hrmax) return 'Der Schwellenpuls liegt immer unter dem Maximalpuls.';
     if (G?.an && G.ziel && !minor(Z)) {
       if (!K.kg) return 'Für ein Zielgewicht brauche ich auch dein Gewicht heute.'; if (!(G.ziel >= 30 && G.ziel <= 300) || !isDate(G.bis) || G.bis <= today()) return 'Das Zielgewicht braucht ein Datum in der Zukunft.'; if (K.cm && G.ziel < K.kg && G.ziel < 18.5 * (K.cm / 100) ** 2) return `${n1(G.ziel)} kg wären bei deiner Größe Untergewicht.`;
       const key = `${G.ziel}|${G.bis}`; if (!G.seit || G.key !== key) Object.assign(G, { seit: today(), start: K.kg, key });
@@ -300,17 +304,17 @@ ${FORMAT(S, start)}`;
 
   // Start und Länge: an den vorhandenen Plan anschließen, sonst nächste Woche. Bis zum Hauptziel, wenn es nah ist.
   function order() {
-    const P = T()?.plan?.body, t = today(), a = P && P.end >= t ? plus(P.end, 1) : null, H = hauptRennen(Z), mon = monday(t), O = [...new Set([mon, plus(mon, 7), ...(a ? [a] : [])])].sort();
+    const P = T()?.plan?.body?.leer ? null : T()?.plan?.body, t = today(), a = P && P.end >= t ? plus(P.end, 1) : null, H = hauptRennen(Z), mon = monday(t), O = [...new Set([mon, plus(mon, 7), ...(a ? [a] : [])])].sort();
     let A = Z.auftrag; if (!A || !O.includes(A.start)) A = Z.auftrag = { start: a && diff(t, a) <= 21 ? a : pd(t).getDay() === 1 && !P ? mon : plus(mon, 7), wochen: 0, offen: false };
     const h = H && H.d >= A.start ? Math.floor(diff(A.start, H.d) / 7) + 1 : 0, L = [...new Set([4, 6, 8, 12, ...(h && h <= 20 ? [h] : [])])].sort((x, y) => x - y); if (!L.includes(A.wochen)) A.wochen = h && h <= 10 ? h : 8;
     return { O, L, h, a, mon, A };
   }
-  const old = () => T()?.plan ? merge(T().plan.body, null) : null, text = () => prompt(Z, Z.auftrag.start, Z.auftrag.wochen, old());
+  const old = () => T()?.plan && !T().plan.body.leer ? merge(T().plan.body, null) : null, text = () => prompt(Z, Z.auftrag.start, Z.auftrag.wochen, old());
   function ask() {
     const { O, L, h, a, mon, A } = order();
     return `<p>Die App schreibt den Auftrag, eine KI deiner Wahl den Plan. ChatGPT, Claude, Gemini oder eine andere, auch kostenlos.</p>
       <div class="f"><label class="wide">Start<select id="p-start">${O.map(d => `<option value="${d}"${A.start === d ? ' selected' : ''}>${dm(d)} ${d === a ? '(schließt an)' : d === mon ? '(diese Woche)' : d === plus(mon, 7) ? '(nächste Woche)' : ''}</option>`).join('')}</select></label><label class="wide">Länge<select id="p-wochen">${L.map(n => `<option value="${n}"${A.wochen === n ? ' selected' : ''}>${n} Wochen${n === h ? ', bis zum Hauptziel' : ''}</option>`).join('')}</select></label></div>
-      <p class="sub">Acht Wochen am Stück sind ein guter Anfang. Den nächsten Abschnitt holst du dir danach, dann kennt die KI dein echtes Training.</p>
+      <p class="sub">Acht Wochen am Stück sind ein guter Anfang. Den nächsten Abschnitt holst du dir danach, dann kennt die KI dein echtes Training. Nach langer Pause oder mit Vorerkrankung fragst du vor dem Start einen Arzt, die KI ersetzt ihn nicht.</p>
       <div class="acts"><button class="main" data-p="copy">Prompt kopieren</button>${navigator.share ? '<button data-p="share">Teilen</button>' : ''}</div><div id="p-m" role="status">${msg}</div>
       <details class="fold"><summary>Prompt ansehen</summary><textarea id="p-text" rows="14" readonly>${esc(text())}</textarea></details>
       <p class="sub">Darin stehen deine Angaben und, falls vorhanden, deine Einheiten der letzten vier Wochen mit Notizen. Name, E-Mail, Größe und Gewicht nicht.</p>
@@ -328,7 +332,7 @@ ${FORMAT(S, start)}`;
     return `<h4>${pl(N.weeks.length, 'Woche', 'Wochen')}, ${dm(N.start)} bis ${dm(N.end)}</h4><p>${pl(S, 'Einheit', 'Einheiten')}, ${n1(Math.min(...H.filter(h => h)))} bis ${n1(Math.max(...H))} Stunden pro Woche.</p>
       ${[...R.notes, ...R.errs.slice(0, 4)].map(x => `<p class="warnbox">${esc(x)}</p>`).join('')}
       ${D.length ? `<div class="warnbox"><b>Schau hier noch mal hin</b><ul>${D.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul><button data-p="fix">Nachbessern lassen</button><div id="p-fm" role="status"></div></div>` : `<p class="okbox">${Z.tage.length && Z.stunden ? 'Umfang, Tage und Steigerung passen zu deinen Angaben.' : 'Der Plan ist lesbar und steigert sich vernünftig. Ob er zu dir passt, kann ich ohne deine Ziele nicht sagen.'}</p>`}
-      <div class="wks">${N.weeks.map((k, i) => `<details class="fold"><summary>${dm(k.mo)} ${esc(k.name)} <small>${n1(H[i])} h</small></summary><ul>${k.sessions.map(s => `<li><b>${WD[pd(s.d).getDay()]}</b> ${esc(s.title)}${s.meta ? `, ${esc(s.meta)}` : ''}${s.core ? '' : ' <small>Kür</small>'}</li>`).join('') || '<li>Keine Einheiten</li>'}</ul></details>`).join('')}</div>
+      <div class="wks">${N.weeks.map((k, i) => `<details class="fold"><summary>${dm(k.mo)} ${esc(k.name)} <small>${n1(H[i])} h</small></summary><ul>${k.sessions.map(s => `<li><b>${WD[pd(s.d).getDay()]}</b> ${esc(s.title)}${s.meta ? `, ${esc(s.meta)}` : ''}${s.core ? '' : ' <small>freiwillig</small>'}</li>`).join('') || '<li>Keine Einheiten</li>'}</ul></details>`).join('')}</div>
       ${O ? `<div class="fix"><label class="chk"><input type="radio" name="p-mode" value="ein"${mode === 'ein' ? ' checked' : ''}${fits ? '' : ' disabled'}><span><b>In den Plan einfügen</b><small>${fits ? `${hit.length ? `Ersetzt ${pl(hit.length, 'Woche', 'Wochen')} ab ${dm(hit[0].mo)}` : 'Hängt sich an deinen Plan an'}${tail.length ? `, ${pl(tail.length, 'spätere Woche bleibt', 'spätere Wochen bleiben')}` : ''}` : 'Geht nicht, der Abschnitt schließt nicht an deinen Plan an'}</small></span></label><label class="chk"><input type="radio" name="p-mode" value="neu"${mode === 'neu' ? ' checked' : ''}><span><b>Ganz neu anfangen</b><small>Es gilt nur noch dieser Plan. Der alte bleibt gesichert, deine Einträge auch.</small></span></label></div>` : ''}
       <div id="p-e" class="err" role="alert"></div><div class="acts"><button class="main" data-p="accept">Plan übernehmen</button></div>`;
   }
@@ -350,7 +354,7 @@ ${FORMAT(S, start)}`;
     catch (e) { b.disabled = false; err.textContent = `Nicht gespeichert (${e.message}). Der Text bleibt hier stehen, versuch es gleich noch einmal.`; }
   }
   async function older() {
-    const D = $('#planer'); D.innerHTML = '<div class="k pl"><h3 id="pt">Frühere Pläne</h3><p>Moment …</p></div>'; if (!D.open) D.showModal(); let L = []; let bad = ''; try { L = await T().oldPlans(); } catch (e) { bad = 'Dafür braucht die App Netz.'; } older.L = L;
+    const D = $('#planer'); D.innerHTML = '<div class="k pl"><h3 id="pt">Frühere Pläne</h3><p>Moment …</p></div>'; if (!D.open) D.showModal(); let L = []; let bad = ''; try { L = (await T().oldPlans()).filter(h => !h.data.leer); } catch (e) { bad = 'Dafür braucht die App Netz.'; } older.L = L;
     D.innerHTML = `<div class="k pl"><div class="bar"><h3 id="pt">Frühere Pläne</h3><button class="text" data-p="close">Schließen</button></div>${bad ? `<p class="err">${bad}</p>` : L.length ? `<p class="sub">Deine Einträge bleiben in jedem Fall erhalten.</p>${L.map((h, i) => `<div class="lk olds"><span><b>${esc(h.data.title || 'Plan')}</b><br>${dm(h.data.start)} bis ${dm(h.data.end)}, ersetzt am ${new Date(h.replaced_at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><button data-p="back" data-i="${i}">Zurückholen</button></div>`).join('')}` : '<p>Es gibt noch keinen früheren Plan.</p>'}<div id="p-e" class="err" role="alert"></div></div>`;
   }
 
@@ -360,6 +364,7 @@ ${FORMAT(S, start)}`;
     else if (p === 'old') { $('#konto')?.close?.(); older(); }
     else if (p === 'back') { b.disabled = true; try { await T().savePlan(older.L[i].data); location.reload(); } catch (x) { b.disabled = false; $('#p-e').textContent = `Nicht gespeichert (${x.message}).`; } }
     else if (p === 'close') $('#planer').close();
+    else if (p === 'frei') { show(1, 'mehr'); if (!Z.frei?.length) $('#planer [data-p=eadd]').click(); }
     else if (p === 'radd') { take(); Z.rennen.push({ name: '', d: '', art: 'olymp', km: '', zeit: '', x: '', haupt: !Z.rennen.some(r => r.haupt), ok: false }); draw(); $(`[name="r${Z.rennen.length - 1}-name"]`).focus(); }
     else if (p === 'rdel') { take(); Z.rennen.splice(i, 1); draft(); draw(); } else if (p === 'eadd') { take(); Z.frei.push({ n: '', d: '', e: '' }); draw(); $(`[name="e${Z.frei.length - 1}-n"]`).focus(); } else if (p === 'edel') { take(); Z.frei.splice(i, 1); draft(); draw(); }
     else if (p === 'ladd') { take(); (Z.laeufe ||= []).push({ d: '', km: '', zeit: '', voll: true }); draw(); $(`[name="l${Z.laeufe.length - 1}-km"]`).focus(); } else if (p === 'ldel') { take(); Z.laeufe.splice(i, 1); draft(); draw(); } else if (p === 'werte') { $('#konto')?.close?.(); show(1, 'werte'); }
@@ -370,6 +375,7 @@ ${FORMAT(S, start)}`;
     else if (p === 'pick') $('#p-f').click();
     else if (p === 'fix') { $('#p-fm').innerHTML = await put(fixText()) ? '<p>Kopiert. Schick das der KI im selben Gespräch und füg die neue Antwort oben ein.</p>' : `<textarea rows="6" readonly>${esc(fixText())}</textarea>`; }
     else if (p === 'accept') accept(b);
+    else if (p === 'ohne') { const a = monday(today()); b.disabled = true; try { await T().savePlan({ ki: true, leer: true, title: 'Trainingswoche', stand: today(), start: a, end: plus(a, 6), goal: '', weeks: [], races: [], events: [], checks: [], drills: {}, prose: { plan: [] } }); await T().sync(); location.hash = 'woche'; location.reload(); } catch (x) { b.disabled = false; $('#w-e').textContent = `Nicht gespeichert (${x.message}). Versuch es gleich noch einmal.`; } }
   });
   document.addEventListener('submit', async e => { if (e.target.id !== 'ziele') return; e.preventDefault(); take(); const x = check(true); $('#zerr').textContent = x; if (x) return; await save(); go(2); });
   document.addEventListener('change', async e => {
@@ -385,9 +391,9 @@ ${FORMAT(S, start)}`;
   function welcome(el) {
     const Q = T().profile, open = Q?.auftrag?.offen; el.innerHTML = `<section class="start"><h2>${Q?.name ? `Hallo ${esc(Q.name)}` : 'Willkommen'}</h2><p class="sub">${open ? 'Dein Prompt ist schon unterwegs. Hol dir die Antwort der KI und füg sie hier ein.' : 'So kommst du zu deinem Plan:'}</p>
       ${open ? '' : '<ol class="three"><li>Ziele und verfügbare Zeit eintragen</li><li>Fertigen Prompt in eine KI deiner Wahl kopieren</li><li>Antwort einfügen, prüfen, loslegen</li></ol>'}
-      <div class="acts"><button class="main" data-p="${open ? 'next' : 'goals'}">${open ? 'Antwort einfügen' : Q ? 'Weiter' : 'Los geht’s'}</button>${open ? '<button data-p="goals">Ziele ändern</button>' : ''}</div><p class="sub">Du hast schon einen Plan oder eine Sicherung als Datei? <button class="text" data-k="open">Datei einlesen</button></p></section>`;
+      <div class="acts"><button class="main" data-p="${open ? 'next' : 'goals'}">${open ? 'Antwort einfügen' : Q ? 'Weiter' : 'Los geht’s'}</button>${open ? '<button data-p="goals">Ziele ändern</button>' : ''}</div><p class="sub">Du hast schon einen Plan oder eine Sicherung als Datei? <button class="text" data-k="open">Datei einlesen</button></p><p class="sub">Keinen Plan, nur mitschreiben? <button class="text" data-p="ohne">Ohne Plan starten</button> Einen Plan kannst du jederzeit nachholen.</p><div id="w-e" class="err" role="alert"></div></section>`;
   }
   // Ein geteilter Text aus einer anderen App landet direkt beim Einlesen
   const shared = t => { show(3); $('#p-in') && ($('#p-in').value = t); if (step === 3) parse(t); };
-  window.PLANER = { merge, read, join, prompt, doubts, welcome, show, shared, age, minor, zeit, ART, clear: () => localStorage.removeItem(KEY) };
+  window.PLANER = { merge, read, join, prompt, doubts, welcome, show, shared, age, minor, zeit, laufzeit, ART, clear: () => localStorage.removeItem(KEY) };
 }

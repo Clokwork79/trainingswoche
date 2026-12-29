@@ -6,7 +6,7 @@
   const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   let started = false, prompt = null, msg = '', file = null, reload = false, fresh = false;
 
-  const loginForm = `<form id="login" class="login"><label>E-Mail<input id="l-mail" name="email" type="email" autocomplete="username" required></label><label>Passwort<input id="l-pw" name="password" type="password" autocomplete="current-password" required></label><button class="main">Anmelden</button><div id="lerr" role="alert"></div></form>`;
+  const loginForm = `<form id="login" class="login"><label>E-Mail<input id="l-mail" name="email" type="email" autocomplete="username" required></label><label>Passwort<input id="l-pw" name="password" type="password" autocomplete="current-password" required></label><button class="main">Anmelden</button><div id="lerr" role="alert"></div></form><p class="sub">Kein Konto oder Passwort vergessen? Melde dich bei der Person, von der du den Link hast.</p>`;
 
   // ---------- Statusknopf ----------
   function label() {
@@ -21,7 +21,7 @@
     if (!st.auth) return w + 'Deine Anmeldung ist abgelaufen. Du kannst weiter eintragen, abgeglichen wird erst nach dem Anmelden.';
     if (st.failed) return `${pl(st.failed, 'Eintrag wurde', 'Einträge wurden')} vom Server abgelehnt. ${st.failed === 1 ? 'Er bleibt' : 'Sie bleiben'} auf diesem Gerät. Exportiere zur Sicherheit als JSON.`;
     if (st.error === 'offline') return (w || 'Alles übertragen. ') + 'Gerade ist kein Netz da, eintragen geht trotzdem.';
-    if (st.error) return w + `Der Server antwortet nicht (${st.error === 'server' ? 'keine Verbindung' : st.error}). Bleibt das so, hat Supabase das Projekt nach einer Woche ohne Nutzung vielleicht angehalten. Dann startest du es im Supabase-Dashboard neu.`;
+    if (st.error) return w + `Der Server antwortet nicht (${st.error === 'server' ? 'keine Verbindung' : st.error}). Eintragen geht trotzdem. Bleibt das länger so, ist die Datenbank vielleicht im Ruhezustand. Aufwecken kann sie, wer die App betreibt, im Supabase-Dashboard.`;
     return w || (st.last ? `Alles übertragen, zuletzt um ${new Date(st.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` : 'Der erste Abgleich läuft.');
   }
   function paint() {
@@ -30,7 +30,7 @@
     const old = T.lastExport, days = old ? Math.round((new Date(today()) - new Date(old)) / 864e5) : null;
     $('#note').innerHTML = (st.notes.length ? `<p><b>Zwei Fassungen</b> (${st.notes.map(x => esc([x.title, dm(x.d)].filter(Boolean).join(', '))).join('; ')}): Es gilt die spätere Eingabe, die andere steht im Verlauf und im JSON-Export. <button class="text" data-k="seen">Verstanden</button></p>` : '')
       + (fresh ? '<p>Es gibt eine neue Version der App. <button class="main" data-k="reload">Jetzt laden</button></p>' : reload ? '<p>Plan oder Ziele wurden auf einem anderen Gerät geändert. <button class="text" data-k="reload">Neu laden</button></p>' : '')
-      + (started && st.last && !st.error && days !== null && days > 30 ? `<p>Dein letzter Export ist ${days} Tage her. Supabase macht im Gratis-Tarif keine Sicherungen. <button class="text" data-k="open">Exportieren</button></p>` : '');
+      + (started && st.last && !st.error && days !== null && days > 30 ? `<p>Dein letzter Export ist ${days} Tage her. Eine andere Sicherung gibt es nicht. <button class="text" data-k="open">Exportieren</button></p>` : '');
   }
 
   // ---------- Fenster „Daten und Konto“ ----------
@@ -46,6 +46,7 @@
       <div id="k-m" role="status">${msg}</div>
       ${alone ? '' : `<h4>Auf den Startbildschirm</h4>${prompt ? '<div class="acts"><button data-k="install">Hinzufügen</button></div>' : `<p class="sub">${iOS ? 'In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.' : 'Im Browsermenü „Zum Startbildschirm hinzufügen“ oder „App installieren“ wählen.'}</p>`}`}
       ${st.auth ? `<details id="k-p"><summary>Passwort ändern</summary><form id="newpw" class="login"><input type="email" name="email" autocomplete="username" readonly hidden><label>Neues Passwort<input name="a" type="password" autocomplete="new-password"></label><label>Noch einmal<input name="b" type="password" autocomplete="new-password"></label><button>Passwort speichern</button><div id="perr" role="alert"></div></form></details>` : ''}
+      <details><summary>Wer sieht meine Daten?</summary><p class="sub">Andere Nutzer sehen nichts von dir. Wer die App betreibt, kommt technisch an die Datenbank heran. Tracker oder Werbung gibt es nicht. Willst du aufhören, exportierst du hier alles und lässt dein Konto löschen, dann ist auch der Verlauf weg.</p></details>
       <div class="acts end"><button data-k="close" class="main">Schließen</button><button data-k="out" class="text">Abmelden</button></div></div>`;
     if (!$('#konto').open) $('#konto').showModal();
     T.email().then(m => { const i = $('#newpw [name=email]'); if (i) i.value = m; }).catch(() => { });
