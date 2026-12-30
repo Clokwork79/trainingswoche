@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e2f38">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src blob:; frame-src https://www.youtube.com; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Radtraining</title>
+<style>
+:root{color-scheme:dark;--bg:#0e2f38;--panel:#17424d;--line:#2f626e;--ink:#f3f7f4;--dim:#b4ccd0;--sun:#ffc247;--low:#2c6fb0;--ok:#23804f;--high:#b8402f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif}
+h1{font-size:28px;line-height:1.1;margin:0}h2{font-size:19px;margin:0 0 10px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer}
+button.main{background:var(--sun);color:#1d1a10;border-color:var(--sun);font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#0a252d}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--sun);flex:none}
+label{display:block;color:var(--dim);font-size:14px}label.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;min-height:44px}
+p{margin:0 0 10px}.dim{color:var(--dim);font-size:14px}
+#home,#done{max-width:760px;margin:auto;padding:18px 16px 40px}
+section{padding:20px 0;border-top:1px solid var(--line)}section:first-of-type{border:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>.grow{flex:1 1 140px}
+.dev{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0}
+.dev small{display:block;color:var(--dim)}
+#warn{background:#7a2c20;padding:14px 16px;border-radius:10px;margin:14px 0}
+.wk{display:block;width:100%;text-align:left;margin-bottom:8px;padding:12px 14px}
+.wk[aria-pressed=true]{border-color:var(--sun);box-shadow:inset 0 0 0 1px var(--sun)}
+.wk b{display:flex;justify-content:space-between;gap:10px}.wk span{color:var(--dim);font-size:14px;display:block}
+.prof{display:flex;align-items:flex-end;height:34px;gap:1px;margin-top:8px}.prof i{background:var(--sun);display:block;min-width:1px}
+#ride{height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+#stage{position:relative;background:#000;overflow:hidden}
+#stage canvas,#stage video,#stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+#cue{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(8,30,37,.86);border-radius:10px;padding:10px 14px}
+#cue b{display:block;font-size:19px;line-height:1.25}#cue span{display:block;font-size:16px;line-height:1.35}
+#badge{position:absolute;top:10px;left:10px;background:var(--sun);color:#1d1a10;font-weight:700;border-radius:8px;padding:4px 10px}
+#dash{background:var(--panel);transition:background .4s;padding:10px 14px 12px}
+#dash.low{background:var(--low)}#dash.ok{background:var(--ok)}#dash.high{background:var(--high)}
+.nums{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:4px 12px;align-items:end}
+.nums div{font-variant-numeric:tabular-nums}.nums strong{display:block;font-size:38px;line-height:1.05}.nums #watt,.nums.hr #bpm{font-size:68px}.nums.hr #watt{font-size:38px}.nums.hr div:nth-child(3){order:-1}.nums small{font-size:14px}
+.nums #left{font-size:30px}.nums #tot,.nums #kmh{font-size:24px}
+#hint{font-weight:700;min-height:24px;margin:4px 0}
+#bar{height:28px;position:relative;margin:6px 0 10px}#bar .prof{height:28px;margin:0}#bar .prof i{background:rgba(255,255,255,.55)}
+#pos{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--sun)}
+.ctl{display:flex;gap:8px}.ctl button{flex:1;background:rgba(0,0,0,.28);border-color:rgba(255,255,255,.35);padding:8px 6px}
+@media(orientation:landscape) and (max-height:600px){#ride{grid-template-rows:none;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr)}#dash{overflow:auto}.nums #watt,.nums.hr #bpm{font-size:50px}.nums strong,.nums.hr #watt{font-size:32px}.ctl{flex-wrap:wrap}.ctl button{flex:1 1 28%}}
+@media(min-width:700px) and (min-height:601px){#dash{padding:18px 26px 22px}.nums{gap:10px 24px}.nums strong,.nums.hr #watt{font-size:64px}.nums #watt,.nums.hr #bpm{font-size:116px}.nums #left{font-size:50px}.nums #tot,.nums #kmh{font-size:40px}.nums small{font-size:18px}#hint{font-size:22px;min-height:34px}#cue b{font-size:28px}#cue span{font-size:21px}#bar,#bar .prof{height:40px}.ctl button{min-height:60px;font-size:19px}}
+@media(min-width:1000px) and (min-height:601px) and (orientation:landscape){#ride{grid-template-rows:none;grid-template-columns:minmax(0,2fr) minmax(350px,1fr)}#dash{display:flex;flex-direction:column;justify-content:safe center;overflow:auto}.nums{grid-template-columns:1fr 1fr}.nums div:first-child,.nums.hr div:nth-child(3){grid-column:1/-1}.nums.hr div:first-child{grid-column:auto}.nums #watt,.nums.hr #bpm{font-size:min(140px,16vh)}.nums.hr #watt{font-size:64px}.ctl{flex-wrap:wrap}.ctl button{flex:1 1 28%}}
+#cue{pointer-events:none;transition:opacity .6s}.ctl.six{flex-wrap:wrap}.ctl.six button{flex:1 1 28%}#more{display:none}
+@media(orientation:landscape){#ride.over{display:block;position:relative}#ride.over #stage{position:absolute;inset:0}
+#ride.over #dash{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:center;gap:4px 24px;padding:8px 14px;overflow:visible;border-radius:14px;border-left:10px solid var(--line);background:rgba(8,30,37,.66);pointer-events:none;text-shadow:0 1px 3px #000}
+#ride.over #dash.low{border-color:#5aa9f0}#ride.over #dash.ok{border-color:#3fc47f}#ride.over #dash.high{border-color:#ff8a75;background:rgba(150,44,30,.84)}
+#ride.over .nums{display:flex;align-items:flex-end;gap:24px}#ride.over .nums strong{font-size:30px}#ride.over .nums #watt{font-size:46px}#ride.over .nums.hr #watt{font-size:30px}#ride.over .nums.hr #bpm{font-size:46px}#ride.over .nums small{font-size:13px;white-space:nowrap}#ride.over .nums div:last-child{display:none}
+#ride.over #hint{flex:1;margin:0;font-size:17px;text-align:right;min-height:0}#ride.over #bar{order:5;width:100%;height:8px;margin:2px 0}#ride.over #bar .prof{height:8px}
+#ride.over #more{display:block;pointer-events:auto;min-height:44px;background:rgba(0,0,0,.4);border-color:rgba(255,255,255,.35)}#ride.over .ctl{display:none;order:6;width:100%;pointer-events:auto;flex-wrap:nowrap}#ride.over .ctl.open{display:flex}#ride.over .ctl button{flex:1;min-height:48px;font-size:16px}
+#ride.over #cue{right:auto;bottom:70px;max-width:70%}#ride.over #cue.off{opacity:0}#ride.over #badge{top:auto;bottom:14px}}
+@media(orientation:landscape) and (min-width:900px) and (min-height:601px){#ride.over .nums{gap:34px}#ride.over .nums strong,#ride.over .nums.hr #watt{font-size:46px}#ride.over .nums #watt,#ride.over .nums.hr #bpm{font-size:80px}#ride.over .nums small{font-size:16px}#ride.over #hint{font-size:21px}}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:18px 0}.sum strong{display:block;font-size:30px;line-height:1.1}
+.sum span{color:var(--dim);font-size:14px}
+#chart{width:100%;height:200px;display:block}
+.hist{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="home">
+  <h1>Radtraining</h1>
+  <div id="warn" hidden></div>
+  <section>
+    <h2>Sensoren</h2>
+    <div class="dev"><div>Schwinn IC8<small id="bikeS">nicht verbunden</small></div><button id="bikeB">Verbinden</button></div>
+    <div class="dev"><div>Garmin (Puls)<small id="hrS">nicht verbunden</small></div><button id="hrB">Verbinden</button></div>
+    <label class="chk"><input type="checkbox" id="allDev">Alle Bluetooth-Geräte anzeigen, falls eines fehlt</label>
+  </section>
+  <section>
+    <h2>Training</h2>
+    <div class="row" style="margin-bottom:12px">
+      <label class="grow">FTP (Watt)<input id="ftp" type="number" inputmode="numeric" min="60" max="600"></label>
+      <label class="grow">Watt-Korrektur (%)<input id="cal" type="number" inputmode="numeric" min="50" max="150"></label>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <label class="grow">Pulsgrenze (bpm)<input id="cap" type="number" inputmode="numeric" min="80" max="200" placeholder="aus"></label>
+      <label class="grow" id="lenBox">Länge<select id="len"></select></label>
+    </div>
+    <div id="list"></div>
+    <div id="ownBox" hidden>
+      <label for="own">Minuten@Prozent der FTP, Wiederholung mit x</label>
+      <textarea id="own" rows="2"></textarea>
+      <p class="dim" id="ownMsg"></p>
+    </div>
+  </section>
+  <section>
+    <h2>Fahrvideo</h2>
+    <select id="vsrc" aria-label="Videoquelle"><option value="road">Eingebaute Strecke</option><option value="file">Eigene Videodatei</option><option value="yt">YouTube</option></select>
+    <div id="fileBox" hidden style="margin-top:10px"><input type="file" id="vfile" accept="video/*" aria-label="Videodatei"></div>
+    <div id="ytBox" hidden style="margin-top:10px"><input id="yt" type="url" placeholder="YouTube-Link einfügen" aria-label="YouTube-Link"><p class="dim">Einzelnes Video oder Playlist. Manche Musikvideos spielt YouTube nur auf der eigenen Seite ab.</p></div>
+    <label class="chk"><input type="checkbox" id="over">Zahlen über das Bild legen (Querformat)</label>
+    <label class="chk" id="sndBox"><input type="checkbox" id="snd">Ton vom Video</label>
+    <label class="chk"><input type="checkbox" id="couple">Videotempo folgt meiner Geschwindigkeit</label>
+    <label class="chk"><input type="checkbox" id="voice">Anweisungen vorlesen</label>
+  </section>
+  <button class="main" id="go" style="width:100%">Training starten</button>
+  <button id="demo" style="width:100%;margin-top:10px">Ohne Sensoren ausprobieren</button>
+  <section id="histBox" hidden style="margin-top:20px"><h2>Verlauf</h2><div id="hist"></div></section>
+</main>
+
+<main id="ride" hidden>
+  <div id="stage">
+    <canvas id="road"></canvas><video id="vid" playsinline loop muted hidden></video><iframe id="ytf" title="Fahrvideo" allow="autoplay; encrypted-media" hidden></iframe>
+    <div id="badge" hidden>Demo</div>
+    <div id="cue"><b id="cueT"></b><span id="cueX"></span></div>
+  </div>
+  <div id="dash">
+    <div class="nums" id="nums">
+      <div><strong id="watt">–</strong><small id="tgt"></small></div>
+      <div><strong id="rpm">–</strong><small id="rpmT">U/min</small></div>
+      <div><strong id="bpm">–</strong><small id="bpmL">Puls</small></div>
+      <div><strong id="left"></strong><small>Abschnitt</small></div>
+      <div><strong id="tot"></strong><small>gesamt</small></div>
+      <div><strong id="kmh">–</strong><small id="kmhL">km/h</small></div>
+    </div>
+    <div id="hint" role="status"></div>
+    <div id="bar"><div class="prof" id="rprof"></div><div id="pos"></div></div>
+    <button id="more" aria-expanded="false">Tasten</button><div class="ctl"><button id="minus" aria-label="Ziel 5 Prozent leichter">−5 %</button><button id="plus" aria-label="Ziel 5 Prozent schwerer">+5 %</button><button id="pause">Pause</button><button id="skip">Weiter</button><button id="snB" hidden>Ton aus</button><button id="stop">Ende</button></div>
+  </div>
+</main>
+
+<main id="done" hidden>
+  <h1 id="dT"></h1>
+  <div class="sum" id="dS"></div>
+  <canvas id="chart"></canvas>
+  <p class="dim">Gelb: Leistung. Rot: Puls.</p>
+  <p id="dF"></p>
+  <div class="row"><button class="main grow" id="tcx">TCX-Datei speichern</button><button class="grow" id="back">Zur Startseite</button></div>
+  <p class="dim" style="margin-top:12px">Die TCX-Datei kannst du in Garmin Connect im Browser importieren. Zeichnest du parallel auf der Uhr auf, lass den Import weg, sonst zählt die Einheit doppelt.</p>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('rad.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('rad.'+k,JSON.stringify(v));return true}catch{return false}},del(k){try{localStorage.removeItem('rad.'+k)}catch{}}};
+const cfg=Object.assign({ftp:200,cal:100,wk:'lang',len:90,cap:{},own:'10@55, 3x(10@90, 3@50), 5@50',vsrc:'road',yt:'',couple:true,coupleYt:false,over:true,snd:true,voice:true},store.get('cfg',{}));
+const save=()=>store.set('cfg',cfg);
+const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+
+/* ---------- Trainings: s = Sekunden, p = % FTP (0 = frei), c = Trittfrequenz ---------- */
+const S=(min,p,c,n,x)=>({s:min*60,p,c,n,x});
+const warm=()=>[S(5,50,85,'Einfahren','Locker treten, Schultern fallen lassen, ruhig atmen.'),S(5,65,90,'Einfahren, etwas zügiger','Widerstand leicht erhöhen. Der Tritt bleibt rund.')];
+const cool=(m=5)=>S(m,45,85,'Ausfahren','Widerstand herausnehmen und locker weitertreten.');
+const rep=(n,f)=>Array.from({length:n},(_,i)=>f(i,n)).flat();
+const long=L=>{const n=Math.max(2,Math.round((L-15)/25)),b=Math.round((L-15)*60/n),sek=(s,...a)=>({...S(0,...a),s});
+  return[S(10,55,85,'Einfahren','Locker treten, ruhig atmen.'),
+    ...rep(n,i=>i<n-1?[sek(b-180,65,88,`Block ${i+1} von ${n}`,'Ruhig und gleichmäßig. Du solltest noch in ganzen Sätzen sprechen können.'),S(2,65,100,'Schnellere Beine','Gleiche Leistung, weniger Widerstand, höhere Trittfrequenz.'),S(1,65,65,'Aus dem Sattel','Eine Minute stehen, Widerstand etwas hoch. Dein Hintern dankt es dir.')]
+      :[sek((L-15)*60-b*(n-1),65,88,`Block ${n} von ${n}`,'Gleichmäßig zu Ende fahren, Schultern locker.')]),cool(5)]};
+const WK=[
+ {id:'lang',t:'Lange Fahrt',d:'Ruhig und gleichmäßig, zwischendurch schnellere Beine und raus aus dem Sattel',st:()=>long(cfg.len)},
+ {id:'ga',t:'Grundlage 60',d:'Gleichmäßig im ruhigen Ausdauerbereich',st:()=>[S(8,55,85,'Einfahren','Locker treten, ruhig atmen.'),...rep(3,i=>[S(12,68,90,`Grundlage ${i+1} von 3`,'Du solltest noch in ganzen Sätzen sprechen können. Hände locker, Rücken lang.'),S(3,68,100,'Schnellere Beine','Gleiche Leistung, weniger Widerstand, höhere Trittfrequenz. Nicht im Sattel hüpfen.')]),cool(7)]},
+ {id:'ss',t:'Sweet Spot 3 × 10',d:'Zügig, aber kontrolliert',st:()=>[...warm(),...rep(3,(i,n)=>[S(10,90,88,`Sweet Spot ${i+1} von ${n}`,'Fordernd, aber gleichmäßig. Atmung tief, Oberkörper ruhig.'),...(i<n-1?[S(4,50,85,'Erholen','Locker treten, einen Schluck trinken.')]:[])]),cool(6)]},
+ {id:'vo',t:'Intervalle 5 × 3',d:'Kurz und hart, 3 Minuten bei 115 %',st:()=>[...warm(),S(3,75,95,'Vorbelasten','Beine auf Tempo bringen.'),S(2,50,85,'Kurz lösen','Durchatmen.'),...rep(5,(i,n)=>[S(3,115,95,`Intervall ${i+1} von ${n}`,'Nicht zu schnell beginnen. Die letzte Minute zählt.'),...(i<n-1?[S(3,45,85,'Erholen','Ganz locker, Atmung beruhigen.')]:[])]),cool(7)]},
+ {id:'tri',t:'Triathlon-Kraftausdauer',d:'3 × 12 mit niedriger Trittfrequenz, zügiges Ende für den Lauf',st:()=>[...warm(),...rep(3,(i,n)=>[S(12,80,i<2?65:85,`Block ${i+1} von ${n}`,i<2?'Hoher Widerstand, im Sattel bleiben, Druck über den ganzen Kreis. Bei Knieschmerz Widerstand senken.':'Renntempo in deiner Aeroposition, Nacken entspannt.'),S(4,50,90,'Erholen','Locker drehen, trinken.')]),S(5,75,97,'Beine für den Lauf','Widerstand senken, Trittfrequenz hoch.'),cool(3)]},
+ {id:'ftp',t:'FTP-Test 20 Minuten',d:'Ergebnis: 95 % der besten 20 Minuten',st:()=>[...warm(),S(3,95,95,'Öffnen','Einmal an die Schwelle herangehen.'),S(5,50,85,'Erholen','Locker treten, gleich geht es los.'),S(20,0,90,'Test','So hoch wie du 20 Minuten gleichmäßig halten kannst. Die ersten 5 Minuten bewusst bremsen.'),cool(8)]},
+ {id:'free',t:'Freie Fahrt',d:'Ohne Vorgabe, bis du beendest',st:()=>[S(180,0,0,'Freie Fahrt','Fahr, wie du magst.')]},
+ {id:'own',t:'Eigenes Training',d:'Selbst zusammengestellt',st:()=>parseOwn(cfg.own)}
+];
+function parseOwn(txt){
+  const src=txt.replace(/\s+/g,'').replace(/×/g,'x');let i=0;const out=[];
+  const num=()=>{const m=/^\d+(\.\d+)?/.exec(src.slice(i));if(!m)throw Error('Zahl erwartet an Stelle '+(i+1));i+=m[0].length;return +m[0]};
+  const seq=(end)=>{const r=[];for(;;){const n=num();
+      if(src[i]==='x'){i++;if(n<1||n>50||n%1)throw Error('Wiederholungen: 1 bis 50');if(src[i]!=='(')throw Error('Nach x fehlt die Klammer');i++;const inner=seq(')');for(let k=0;k<n;k++)r.push(...inner.map(o=>({...o})))}
+      else{if(src[i]!=='@')throw Error('@ fehlt an Stelle '+(i+1));i++;const p=num();if(n<=0||n>300||p>200)throw Error('Werte außerhalb des Bereichs');r.push([n,p])}
+      if(src[i]===','){i++;continue}
+      if(end){if(src[i]!==end)throw Error('Klammer zu fehlt');i++;return r}
+      if(i<src.length)throw Error('Unerwartetes Zeichen: '+src[i]);return r}};
+  const r=seq(null);
+  for(const o of r){const [m,p]=[o[0],o[1]];out.push(S(m,p,p>=100?95:p?88:0,p===0?'Frei':p<60?'Locker':p<76?'Grundlage':p<88?'Tempo':p<106?'Schwelle':'Intervall',p===0?'Ohne Vorgabe.':p<60?'Locker treten, erholen.':p<88?'Gleichmäßig treten, ruhig atmen.':'Leistung halten, Oberkörper ruhig.'))}
+  return out;
+}
+const total=st=>st.reduce((a,o)=>a+o.s,0);
+const profile=(el,st)=>{el.replaceChildren(...st.map(o=>{const b=document.createElement('i');b.style.flex=o.s+' 0 0';b.style.height=Math.min(100,(o.p||60)/1.25)+'%';return b}))};
+
+/* ---------- Bluetooth ---------- */
+const live={w:null,rpm:null,hr:null,kmh:null,res:null,tB:0,tH:0};
+const parseBike=dv=>{const f=dv.getUint16(0,true),r={};let o=2;
+  const has=n=>dv.byteLength>=o+n;
+  if(!(f&1)&&has(2)){r.kmh=dv.getUint16(o,true)/100;o+=2}
+  if(f&2)o+=2;
+  if(f&4&&has(2)){r.rpm=dv.getUint16(o,true)/2;o+=2}
+  if(f&8)o+=2;
+  if(f&16)o+=3;
+  if(f&32&&has(2)){r.res=dv.getInt16(o,true);o+=2}
+  if(f&64&&has(2)){r.w=dv.getInt16(o,true);o+=2}
+  return r};
+const parseHr=dv=>dv.getUint8(0)&1?dv.getUint16(1,true):dv.getUint8(1);
+const DEV={
+ bike:{svc:0x1826,chr:0x2ad2,s:$('bikeS'),b:$('bikeB'),filters:[{services:[0x1826]},{namePrefix:'IC'},{namePrefix:'Schwinn'},{namePrefix:'SCH'}],on(dv){Object.assign(live,parseBike(dv));live.tB=Date.now();tick()}},
+ hr:{svc:0x180d,chr:0x2a37,s:$('hrS'),b:$('hrB'),filters:[{services:[0x180d]}],on(dv){const h=parseHr(dv);live.hr=h>0?h:null;live.tH=Date.now();tick()}}
+};
+const setS=(d,t,on)=>{d.s.textContent=t;d.b.textContent=on?'Trennen':'Verbinden';d.live=on};
+async function link(d){
+  const srv=await d.dev.gatt.connect(),c=await (await srv.getPrimaryService(d.svc)).getCharacteristic(d.chr);
+  c.addEventListener('characteristicvaluechanged',e=>d.on(e.target.value));
+  await c.startNotifications();setS(d,'verbunden: '+(d.dev.name||'ohne Namen'),true)}
+async function relink(d){
+  if(d.busy)return;d.busy=true;
+  for(let n=0;d.want&&n<40;n++){setS(d,'Verbindung weg, neuer Versuch …',true);await new Promise(r=>setTimeout(r,Math.min(1000*(n+1),8000)));if(!d.want)break;try{await link(d);d.busy=false;return}catch{}}
+  d.busy=false;d.want=false;setS(d,'nicht verbunden',false)}
+async function toggle(d){
+  if(d.want){d.want=false;try{d.dev.gatt.disconnect()}catch{}setS(d,'nicht verbunden',false);return}
+  if(!navigator.bluetooth){checkBt();$('warn').scrollIntoView();return}
+  d.b.disabled=true;
+  try{
+    d.dev=await navigator.bluetooth.requestDevice($('allDev').checked?{acceptAllDevices:true,optionalServices:[d.svc]}:{filters:d.filters,optionalServices:[d.svc]});
+    d.s.textContent='verbinde …';
+    if(!d.dev._rad){d.dev._rad=true;const dev=d.dev;dev.addEventListener('gattserverdisconnected',()=>{if(d.want&&d.dev===dev)relink(d)})}
+    await link(d);d.want=true;
+  }catch(e){setS(d,e.name==='NotFoundError'?(/cancel/i.test(e.message)?'abgebrochen':'Gerät oder Datendienst nicht gefunden'):'Fehler: '+e.message,false);try{d.dev?.gatt.disconnect()}catch{}}
+  d.b.disabled=false}
+$('bikeB').onclick=()=>toggle(DEV.bike);$('hrB').onclick=()=>toggle(DEV.hr);
+function checkBt(){
+  if(navigator.bluetooth)return;
+  $('warn').hidden=false;
+  const ios=/iPad|iPhone/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
+  $('warn').textContent=ios?'Safari und Chrome können auf iPad und iPhone kein Bluetooth. Öffne diese Adresse in der kostenlosen App Bluefy. Der Probelauf funktioniert trotzdem.':isSecureContext?'Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Der Probelauf funktioniert trotzdem.':'Hier ist Bluetooth gesperrt, weil die App nicht über https geöffnet ist. Lege die Datei auf eine https-Adresse und öffne sie in Chrome. Der Probelauf funktioniert trotzdem.'}
+checkBt();
+
+/* ---------- Startseite ---------- */
+function drawList(){
+  $('list').replaceChildren(...WK.map(w=>{const b=document.createElement('button');b.className='wk';b.setAttribute('aria-pressed',w.id===cfg.wk);
+    let st=[];try{st=w.st()}catch{}
+    const h=document.createElement('b'),a=document.createElement('span'),t=document.createElement('span');a.textContent=w.t;a.style.cssText='color:inherit;font-size:16px';t.textContent=w.id==='free'?'offen':Math.round(total(st)/60)+' min';h.append(a,t);
+    const d=document.createElement('span');d.textContent=w.d;b.append(h,d);
+    if(w.id===cfg.wk&&w.id!=='free'){const p=document.createElement('div');p.className='prof';profile(p,st);b.append(p)}
+    b.onclick=()=>{cfg.wk=w.id;save();drawList()};return b}));
+  $('ownBox').hidden=cfg.wk!=='own';$('lenBox').hidden=cfg.wk!=='lang';$('cap').value=cfg.cap[cfg.wk]||''}
+$('len').replaceChildren(...[60,75,90,105,120,150,180].map(m=>new Option(m+' min',m)));$('len').value=cfg.len;$('len').onchange=e=>{cfg.len=+e.target.value;save();drawList()};
+$('cap').onchange=e=>{const v=Math.round(+e.target.value);cfg.cap[cfg.wk]=v?Math.min(200,Math.max(80,v)):0;e.target.value=cfg.cap[cfg.wk]||'';save()};
+const checkOwn=()=>{try{const st=parseOwn(cfg.own);$('ownMsg').textContent=st.length+' Abschnitte, '+mmss(total(st))+' gesamt';return true}catch(e){$('ownMsg').textContent=e.message;return false}};
+$('own').value=cfg.own;$('own').oninput=e=>{cfg.own=e.target.value;save();if(checkOwn())drawList()};checkOwn();
+const clampIn=(id,k,lo,hi)=>{$(id).value=cfg[k];$(id).onchange=e=>{cfg[k]=Math.min(hi,Math.max(lo,+e.target.value||cfg[k]));e.target.value=cfg[k];save()}};
+clampIn('ftp','ftp',60,600);clampIn('cal','cal',50,150);
+const ck=()=>cfg.vsrc==='yt'?'coupleYt':'couple'; // bei YouTube läuft das Video normal, außer man will es anders
+$('couple').onchange=e=>{cfg[ck()]=e.target.checked;save()};
+for(const k of['over','snd','voice']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
+const showSrc=()=>{$('fileBox').hidden=cfg.vsrc!=='file';$('ytBox').hidden=cfg.vsrc!=='yt';$('sndBox').hidden=cfg.vsrc==='road';$('couple').checked=cfg[ck()]};
+$('vsrc').value=cfg.vsrc;$('vsrc').onchange=e=>{cfg.vsrc=e.target.value;save();showSrc()};showSrc();
+$('yt').value=cfg.yt;$('yt').onchange=e=>{cfg.yt=e.target.value;save()};
+let vurl=null;$('vfile').onchange=e=>{if(vurl)URL.revokeObjectURL(vurl);vurl=e.target.files[0]?URL.createObjectURL(e.target.files[0]):null};
+const ytList=u=>(/[?&]list=((?:PL|OL|UU|FL)[\w-]+)/.exec(u)||[])[1];
+const ytId=u=>(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/.exec(u)||[])[1];
+function drawHist(){const h=store.get('hist',[]);$('histBox').hidden=!h.length;
+  $('hist').replaceChildren(...h.map(x=>{const r=document.createElement('div');r.className='hist';const s=document.createElement('span');s.textContent=`${new Date(x.t0).toLocaleDateString('de-DE')} ${x.name}, ${mmss(x.sm.length)}`;const b=document.createElement('button');b.textContent='Ansehen';b.onclick=()=>showDone(x);r.append(s,b);return r}))}
+const view=v=>{for(const i of['home','ride','done'])$(i).hidden=i!==v;scrollTo(0,0)};
+
+/* ---------- Ton ---------- */
+let ac;const beep=(f=880,d=.15)=>{try{ac??=new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch{}};
+let duck=0;const vol=v=>{if(!R)return;if(cfg.vsrc==='file')$('vid').volume=v/100;if(cfg.vsrc==='yt')ytCmd('setVolume',v)};
+const say=(t,urgent)=>{if(!cfg.voice||!window.speechSynthesis)return;try{if(urgent)speechSynthesis.cancel();else if(speechSynthesis.speaking)return;const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';const n=++duck;u.onstart=()=>vol(20);u.onend=u.onerror=()=>{if(n===duck)vol(100)};speechSynthesis.speak(u)}catch{}};
+
+/* ---------- Fahrt ---------- */
+let R=null,lock=null;
+const awake=on=>{try{navigator.bluetooth?.setScreenDimEnabled?.(on)}catch{}}; // nur Bluefy auf iPad und iPhone
+const wake=async()=>{awake(true);try{lock=await navigator.wakeLock?.request('screen')}catch{}};
+document.addEventListener('visibilitychange',()=>{if(R&&!document.hidden)wake()});
+function start(demo){
+  const w=WK.find(x=>x.id===cfg.wk)||WK[0];let st;try{st=w.st()}catch(e){$('own').focus();checkOwn();return}
+  if(cfg.vsrc==='file'&&!vurl){$('vfile').click();return}
+  if(cfg.vsrc==='yt'&&!ytId(cfg.yt)&&!ytList(cfg.yt)){$('yt').focus();$('yt').value='';$('yt').placeholder='Gültigen YouTube-Link einfügen';return}
+  if(!demo&&!DEV.bike.want){$('bikeS').textContent='bitte zuerst verbinden';$('bikeS').scrollIntoView({block:'center'});return}
+  R={demo,name:w.t,test:w.id==='ftp',st,i:0,in:0,scale:1,paused:false,last:Date.now(),sm:[],t0:Date.now(),off:0,said:0,dist:0,ftp:cfg.ftp,cap:cfg.cap[w.id]||0,hot:0,cut:-999};
+  $('ride').classList.toggle('over',cfg.over);menu(false);const ctl=document.querySelector('.ctl');ctl.classList.toggle('six',cfg.vsrc!=='road');$('snB').hidden=cfg.vsrc==='road';$('snB').textContent=cfg.snd?'Ton aus':'Ton an';
+  if(matchMedia('(pointer:coarse)').matches)try{document.documentElement.requestFullscreen?.()?.catch(()=>{})}catch{}
+  $('nums').classList.toggle('hr',!!R.cap);$('bpmL').textContent=R.cap?`Puls, höchstens ${R.cap}`:'Puls';
+  $('badge').hidden=!demo;$('pause').textContent='Pause';view('ride');profile($('rprof'),st);wake();setVideo();enter();requestAnimationFrame(frame);R.iv=setInterval(tick,250);paint()}
+const target=()=>{const o=R.st[R.i];return o.p?Math.round(o.p/100*cfg.ftp*R.scale):0};
+const menu=on=>{document.querySelector('.ctl').classList.toggle('open',on);$('more').setAttribute('aria-expanded',on);$('more').textContent=on?'Zu':'Tasten'};
+$('more').onclick=()=>menu($('more').getAttribute('aria-expanded')!=='true');
+function enter(){const o=R.st[R.i],t=target();R.off=0;$('cue').classList.remove('off');clearTimeout(R.ct);R.ct=setTimeout(()=>$('cue').classList.add('off'),12000);
+  $('cueT').textContent=o.n;$('cueX').textContent=o.x;beep(990,.35);try{navigator.vibrate?.(200)}catch{}
+  const d=o.s>=60?`${Math.round(o.s/60*2)/2}`.replace('.',',')+(o.s===60?' Minute':' Minuten'):o.s+' Sekunden';
+  say(`${o.n}. ${R.name==='Freie Fahrt'?'':d+'. '}${t?t+' Watt. ':''}${o.c?'Trittfrequenz '+o.c+'. ':''}${o.x}`,true)}
+function read(){const n=Date.now(),b=n-live.tB<4000,h=n-live.tH<8000;return{w:b&&live.w!=null?Math.max(0,Math.round(live.w*cfg.cal/100)):null,rpm:b?live.rpm:null,kmh:b?live.kmh:null,res:b?live.res:null,hr:h?live.hr:null}}
+function sim(){const t=target()||cfg.ftp*.8,o=R.st[R.i],n=Date.now()/1000;live.w=(live.w??80)+((t+Math.sin(n/4)*t*.07)-(live.w??80))*.15;live.rpm=(o.c||88)+Math.sin(n/3)*3;live.kmh=8+Math.cbrt(live.w)*4;live.hr=Math.round((live.hr??95)+((90+live.w/cfg.ftp*75)-(live.hr??95))*.02+Math.sin(n));live.tB=live.tH=Date.now()}
+function tick(){
+  if(!R)return;if(R.demo&&!R.paused)sim();
+  const n=Date.now();if(R.paused){R.last=n;return paint()}
+  let k=Math.floor((n-R.last)/1000);if(k<1)return paint();R.last+=k*1000;
+  const v=read();
+  for(let j=0;j<k;j++){const cur=j>=k-5?v:{};
+    R.dist+=(cur.kmh||0)/3.6;R.sm.push([Math.round((R.last-(k-1-j)*1000-R.t0)/1000),cur.w??null,cur.rpm==null?null:Math.round(cur.rpm),cur.hr??null,Math.round((cur.kmh||0)*10)/10]);
+    R.in++;if(R.in>=R.st[R.i].s&&next())return}
+  coach(v);if(R.sm.length%10===0&&!R.demo)store.set('cur',{t0:R.t0,name:R.name,test:R.test,ftp:R.ftp,sm:R.sm});paint()}
+function next(){if(R.i>=R.st.length-1){finish();return true}R.i++;R.in=0;enter();return false}
+function coach(v){
+  const o=R.st[R.i],l=o.s-R.in,t=target();
+  if(l<=3&&l>0)beep(660,.1);
+  if(l===15&&o.s>=60){const nx=R.st[R.i+1];say(nx?`Noch 15 Sekunden. Danach ${nx.n}.`:'Noch 15 Sekunden, dann bist du fertig.',true)}
+  if(o.s>=240&&R.in===Math.floor(o.s/2))say('Halbzeit in diesem Abschnitt.');
+  const now=R.sm.length;R.hot=R.cap&&v.hr>R.cap?R.hot+1:0;
+  if(R.hot>=20&&now-R.said>=60){R.said=now;
+    if(t&&R.hot>=75&&now-R.cut>=180){R.scale=Math.max(.5,R.scale-.05);R.cut=now;R.said=now+60;say(`Der Puls bleibt über ${R.cap}. Neues Ziel: ${target()} Watt.`)}
+    else say(`Puls ${v.hr}. Etwas Widerstand herausnehmen.`)}
+  if(!t||R.in<20||l<20||v.w==null||R.hot){R.off=0;return}
+  const a=avg(R.sm.slice(-5).map(x=>x[1]).filter(x=>x!=null)),d=a/t<.92?(full(v)?0:-1):a/t>1.08?1:0;
+  R.off=d&&Math.sign(R.off)===d?R.off+d:d;
+  if(Math.abs(R.off)>=15&&R.sm.length-R.said>40){R.said=R.sm.length;const slow=o.c&&v.rpm!=null&&v.rpm<o.c-8,fast=o.c&&v.rpm>o.c+8;
+    say(d<0?(slow?'Etwas schneller treten.':'Etwas mehr Widerstand.'):(fast?'Etwas ruhiger treten.':'Etwas Widerstand herausnehmen.'));R.off=0}}
+const full=v=>R.cap&&v.hr!=null&&v.hr>=R.cap-2; // Puls an der Grenze: nicht mehr Leistung verlangen
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function paint(){if(!R)return;
+  const v=read(),o=R.st[R.i],t=target(),tt=total(R.st),dn=R.st.slice(0,R.i).reduce((a,x)=>a+x.s,0)+R.in;
+  const w=v.w==null?null:Math.round(avg([...R.sm.slice(-2).map(x=>x[1]).filter(x=>x!=null),v.w]));
+  $('watt').textContent=w??'–';$('tgt').textContent=t?`Watt, Ziel ${t}`:'Watt';
+  $('rpm').textContent=v.rpm==null?'–':Math.round(v.rpm);$('rpmT').textContent=o.c?`U/min, Ziel ${o.c}`:'U/min';
+  $('bpm').textContent=v.hr??'–';$('kmh').textContent=v.kmh==null?'–':v.kmh.toFixed(1).replace('.',',');
+  $('kmhL').textContent=v.res==null?'km/h':`km/h, St. ${v.res}`;
+  $('left').textContent=R.name==='Freie Fahrt'?mmss(R.in):mmss(o.s-R.in);$('tot').textContent=mmss(R.sm.length);$('pos').style.left=dn/tt*100+'%';
+  let c='',h='';
+  if(R.paused)h='Pause';else if(w==null)h='Keine Daten vom Rad. Tritt an oder prüfe die Verbindung.';
+  else if(R.cap&&v.hr>R.cap){c='high';h=`Puls ${v.hr-R.cap} über der Grenze`}
+  else if(t){const d=t-w;if(w<t*.95&&full(v)){c='ok';h='Puls an der Grenze, so lassen'}else if(w<t*.95){c='low';h=`${d} W zu niedrig`}else if(w>t*1.05){c='high';h=`${-d} W zu hoch`}else{c='ok';h='Im Ziel'}}
+  if(R.cap&&v.hr==null&&!R.paused)h+=' Kein Puls von der Uhr.';
+  $('dash').className=c;$('hint').textContent=h.trim()}
+$('minus').onclick=()=>{R.scale=Math.max(.5,R.scale-.05);paint()};$('plus').onclick=()=>{R.scale=Math.min(1.5,R.scale+.05);paint()};
+$('skip').onclick=()=>{if(R.i>=R.st.length-1)$('stop').click();else{next();paint()}};
+$('pause').onclick=()=>{R.paused=!R.paused;R.last=Date.now();$('pause').textContent=R.paused?'Fortsetzen':'Pause';playVideo(!R.paused);if(R.paused)try{speechSynthesis?.cancel()}catch{};paint()};
+let arm=0;$('stop').onclick=()=>{if(Date.now()-arm<3000)finish();else{arm=Date.now();$('stop').textContent='Sicher?';setTimeout(()=>$('stop').textContent='Ende',3000)}};
+$('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
+
+/* ---------- Video ---------- */
+const ytCmd=(f,...a)=>$('ytf').contentWindow?.postMessage(JSON.stringify({event:'command',func:f,args:a}),'*');
+function setVideo(){const s=cfg.vsrc;$('road').hidden=s!=='road';$('vid').hidden=s!=='file';$('ytf').hidden=s!=='yt';
+  if(s==='file'){$('vid').src=vurl;$('vid').muted=!cfg.snd;$('vid').volume=1;$('vid').play().catch(()=>{})}
+  if(s==='yt'){const id=ytId(cfg.yt),l=ytList(cfg.yt);
+    $('ytf').onload=()=>{if($('ytf').src.startsWith('https'))for(const ms of[600,2500])setTimeout(()=>{if(R&&cfg.snd)sound()},ms)}; // stumm starten darf jedes Gerät, danach Ton an
+    $('ytf').src=`https://www.youtube.com/embed/${id||'videoseries'}?autoplay=1&mute=1&playsinline=1&enablejsapi=1&${l?'list='+l:'loop=1&playlist='+id}`+(location.protocol.startsWith('http')?'&origin='+encodeURIComponent(location.origin):'')}}
+function sound(){if(cfg.vsrc==='file')$('vid').muted=!cfg.snd;if(cfg.vsrc==='yt')ytCmd(cfg.snd?'unMute':'mute');$('snB').textContent=cfg.snd?'Ton aus':'Ton an'}
+$('snB').onclick=()=>{cfg.snd=!cfg.snd;save();$('snd').checked=cfg.snd;sound()};
+function playVideo(on){if(cfg.vsrc==='file')on?$('vid').play().catch(()=>{}):$('vid').pause();if(cfg.vsrc==='yt')ytCmd(on?'playVideo':'pauseVideo')}
+let zf=0,lt=0,lr=0,spd=0;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(ts){if(!R)return;const dt=Math.min(.1,(ts-lt)/1000||0);lt=ts;
+  const v=read(),goal=R.paused?0:cfg[ck()]?(v.kmh||0):28;spd+=(goal-spd)*Math.min(1,dt*1.5);
+  if(ts-lr>1000){lr=ts;const r=Math.min(2,Math.max(.5,spd/28));if(cfg[ck()]&&!R.paused){if(cfg.vsrc==='file'){const x=$('vid');if(spd<3)x.pause();else{x.playbackRate=r;if(x.paused)x.play().catch(()=>{})}}
+    if(cfg.vsrc==='yt'){const q=Math.round(r*4)/4;if(q!==R.q){R.q=q;ytCmd('setPlaybackRate',q)}}}}
+  if(cfg.vsrc==='road'){if(!still)zf+=spd/3.6*dt;scene()}
+  requestAnimationFrame(frame)}
+function scene(){
+  const c=$('road'),dpr=Math.min(2,devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+  if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+  const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const hz=H*.42,bend=z=>Math.sin((zf+z)/90)*z*.09-Math.sin(zf/90)*z*.09;
+  const sky=g.createLinearGradient(0,0,0,hz);sky.addColorStop(0,'#4f9fc4');sky.addColorStop(1,'#fbe3b0');g.fillStyle=sky;g.fillRect(0,0,W,hz+1);
+  g.fillStyle='#fff3c9';g.beginPath();g.arc(W*.74,hz*.55,Math.min(W,H)*.06,0,7);g.fill();
+  const off=Math.sin(zf/90)*30;
+  for(const[a,col,f]of[[.34,'#7fa3ad',.010],[.2,'#4f8577',.017]]){g.fillStyle=col;g.beginPath();g.moveTo(0,hz+2);for(let x=0;x<=W+8;x+=8)g.lineTo(x,hz-hz*a*(.5+.3*Math.sin((x+off)*f+a*20)+.2*Math.sin((x+off)*f*2.3)));g.lineTo(W,hz+2);g.fill()}
+  const cam=1.6,F=H*.95,px=(x,z)=>W/2+(x+bend(z))*F/z,py=z=>hz+cam*F/z;
+  g.fillStyle='#5f9a4c';g.fillRect(0,hz,W,H-hz);
+  const quad=(x1,x2,z1,z2,col)=>{g.fillStyle=col;g.beginPath();g.moveTo(px(x1,z1),py(z1));g.lineTo(px(x2,z1),py(z1));g.lineTo(px(x2,z2),py(z2));g.lineTo(px(x1,z2),py(z2));g.fill()};
+  const near=2,far=160;
+  const seg=8,base=-(zf%(seg*2));
+  for(let z=far;z>-seg*2;z-=seg){const a=base+z,b=a+seg;if(b<=near)continue;const n=Math.max(near,a),odd=Math.round(z/seg)&1;
+    if(odd)quad(-60,60,n,b,'#69a555');quad(-3.4,3.4,n,b,'#56616a');quad(-3.3,-3.1,n,b,'#eef0ea');quad(3.1,3.3,n,b,'#eef0ea');if(odd)quad(-.08,.08,n,Math.max(n,b-4),'#eef0ea')}
+  const gap=9;for(let k=Math.floor((zf+far)/gap);k*gap>zf+near;k--){const z=k*gap-zf,h=(k*7919)%97/97,side=k%2?1:-1,x=side*(5.5+h*9),s=F/z,X=px(x,z),Y=py(z),T=(3+h*3)*s;
+    if(X<-T||X>W+T)continue;g.fillStyle='#5a4632';g.fillRect(X-.12*s,Y-T*.35,.24*s,T*.35);g.fillStyle=h>.5?'#2f6b41':'#3f7d3c';
+    if(h>.4){g.beginPath();g.moveTo(X,Y-T);g.lineTo(X+T*.26,Y-T*.22);g.lineTo(X-T*.26,Y-T*.22);g.fill()}else{g.beginPath();g.arc(X,Y-T*.6,T*.3,0,7);g.fill()}}
+}
+
+/* ---------- Auswertung ---------- */
+// Lücken bis 10 Sekunden füllt der letzte Wert, längere bleiben aus der Rechnung
+function solid(a){const r=[];for(let i=0;i<a.length;){if(a[i]!=null){r.push(a[i++]);continue}let j=i;while(j<a.length&&a[j]==null)j++;if(j-i<=10&&r.length&&j<a.length)for(let k=i;k<j;k++)r.push(r.at(-1));i=j}return r}
+function best(w,n){if(w.length<n)return 0;let s=0,m=0;for(let i=0;i<w.length;i++){s+=w[i];if(i>=n)s-=w[i-n];if(i>=n-1)m=Math.max(m,s/n)}return m}
+function np(w){if(w.length<30)return avg(w);let s=0,a=0,k=0;for(let i=0;i<w.length;i++){s+=w[i];if(i>=30)s-=w[i-30];if(i>=29){a+=(s/30)**4;k++}}return(a/k)**.25}
+function finish(){
+  clearInterval(R.iv);clearTimeout(R.ct);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});try{speechSynthesis?.cancel()}catch{};try{lock?.release()}catch{}lock=null;awake(false);
+  $('vid').pause();$('vid').removeAttribute('src');$('ytf').removeAttribute('src');
+  const x={t0:R.t0,name:R.name,test:R.test,ftp:R.ftp,sm:R.sm,demo:R.demo};
+  if(!R.demo)keep(x);else{live.w=live.rpm=live.hr=live.kmh=null;live.tB=live.tH=0}
+  R=null;if(!x.sm.length){view('home');drawHist();return}
+  showDone(x);say('Training beendet. Gut gemacht.')}
+function keep(x){store.del('cur');if(x.sm.length<60)return;const h=[x,...store.get('hist',[])].slice(0,20);while(h.length&&!store.set('hist',h))h.pop()}
+let shown;
+function showDone(x){shown=x;view('done');
+  const w=solid(x.sm.map(s=>s[1])),gap=x.sm.length-w.length,hr=x.sm.map(s=>s[3]).filter(Boolean),rp=x.sm.map(s=>s[2]).filter(Boolean),n=np(w),IF=n/x.ftp,kj=w.reduce((a,b)=>a+b,0)/1000,km=x.sm.reduce((a,s)=>a+s[4]/3600,0);
+  $('dT').textContent=x.name+(x.demo?' (Demo)':'');
+  $('dS').replaceChildren(...[[mmss(x.sm.length),'Dauer'],[Math.round(avg(w))+' W','Durchschnitt'],[Math.round(n)+' W','Normalized Power'],[Math.round(w.length/36*IF*IF),'TSS'],[hr.length?Math.round(avg(hr)):'–','Puls im Schnitt'],[hr.length?Math.max(...hr):'–','Puls maximal'],[rp.length?Math.round(avg(rp)):'–','Trittfrequenz'],[km.toFixed(1).replace('.',',')+' km','Strecke'],[Math.round(kj)+' kJ','Arbeit']].map(([a,b])=>{const d=document.createElement('div'),s=document.createElement('strong'),t=document.createElement('span');s.textContent=a;t.textContent=b;d.append(s,t);return d}));
+  $('dF').replaceChildren();if(gap>10)$('dF').append(`${mmss(gap)} ohne Daten vom Rad, bei der Leistung nicht mitgerechnet. `);const b=best(w,1200);
+  if(x.test&&b){const f=Math.round(b*.95);$('dF').append(`Beste 20 Minuten: ${Math.round(b)} W. Geschätzte FTP: ${f} W. `);if(!x.demo){const u=document.createElement('button');u.textContent='Als FTP übernehmen';u.onclick=()=>{cfg.ftp=Math.min(600,Math.max(60,f));save();$('ftp').value=cfg.ftp;u.textContent='Übernommen';u.disabled=true};$('dF').append(u)}}
+  const c=$('chart'),W=c.clientWidth,H=c.clientHeight,d=devicePixelRatio||1;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);
+  const bins=Math.min(W,x.sm.length),mx=Math.max(...w,x.ftp)*1.1||1;
+  const line=(i,top,col,lo)=>{g.strokeStyle=col;g.lineWidth=1.6;g.beginPath();let pen=false;for(let k=0;k<bins;k++){const s=x.sm.slice(Math.floor(k*x.sm.length/bins),Math.max(Math.floor((k+1)*x.sm.length/bins),Math.floor(k*x.sm.length/bins)+1)).map(q=>q[i]).filter(q=>q!=null);if(!s.length){pen=false;continue}const X=k/Math.max(1,bins-1)*W,Y=H-(avg(s)-lo)/(top-lo)*H;pen?g.lineTo(X,Y):g.moveTo(X,Y);pen=true}g.stroke()};
+  g.strokeStyle='#5d8993';g.setLineDash([5,5]);g.beginPath();g.moveTo(0,H-x.ftp/mx*H);g.lineTo(W,H-x.ftp/mx*H);g.stroke();g.setLineDash([]);g.fillStyle='#b4ccd0';g.font='13px system-ui';g.fillText('FTP '+x.ftp+' W',4,H-x.ftp/mx*H-5);
+  line(1,mx,'#ffc247',0);line(3,200,'#ff8a75',40)}
+function tcx(x){
+  const iso=s=>new Date(x.t0+s*1000).toISOString(),w=x.sm.map(s=>s[1]),hr=x.sm.map(s=>s[3]).filter(Boolean);let dist=0;
+  const tp=x.sm.map(s=>{dist+=s[4]/3.6;return`<Trackpoint><Time>${iso(s[0])}</Time><DistanceMeters>${dist.toFixed(1)}</DistanceMeters>${s[3]?`<HeartRateBpm><Value>${s[3]}</Value></HeartRateBpm>`:''}${s[2]!=null?`<Cadence>${Math.min(254,s[2])}</Cadence>`:''}<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Speed>${(s[4]/3.6).toFixed(2)}</Speed>${s[1]!=null?`<Watts>${s[1]}</Watts>`:''}</TPX></Extensions></Trackpoint>`}).join('\n');
+  return`<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${iso(0)}</Id><Lap StartTime="${iso(0)}"><TotalTimeSeconds>${x.sm.length}</TotalTimeSeconds><DistanceMeters>${dist.toFixed(1)}</DistanceMeters><Calories>${Math.round(w.reduce((a,b)=>a+b,0)/1000)}</Calories>${hr.length?`<AverageHeartRateBpm><Value>${Math.round(avg(hr))}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${Math.max(...hr)}</Value></MaximumHeartRateBpm>`:''}<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
+${tp}
+</Track></Lap></Activity></Activities></TrainingCenterDatabase>`}
+$('tcx').onclick=()=>{const a=document.createElement('a'),d=new Date(shown.t0),p=n=>String(n).padStart(2,'0');a.href=URL.createObjectURL(new Blob([tcx(shown)],{type:'application/vnd.garmin.tcx+xml'}));a.download=`rad-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.tcx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('back').onclick=()=>{view('home');drawHist()};
+const cur=store.get('cur',null);if(cur?.sm?.length)keep(cur);
+drawList();drawHist();
+}
+</script>
+</body>
+</html>
