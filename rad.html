@@ -104,7 +104,8 @@ section{padding:20px 0;border-top:1px solid var(--line)}section:first-of-type{bo
     <label class="chk"><input type="checkbox" id="voice">Anweisungen vorlesen</label>
   </section>
   <button class="main" id="go" style="width:100%">Training starten</button>
-  <button id="demo" style="width:100%;margin-top:10px">Ohne Sensoren ausprobieren</button>
+  <p class="dim" style="margin:8px 0 0">Geht auch ohne Verbindung. Dann laufen Programm, Ansagen und Video, die Ziele stellst du selbst am Rad ein.</p>
+  <button id="demo" style="width:100%;margin-top:10px">Demo mit erfundenen Werten</button>
   <section id="histBox" hidden style="margin-top:20px"><h2>Verlauf</h2><div id="hist"></div></section>
 </main>
 
@@ -133,7 +134,7 @@ section{padding:20px 0;border-top:1px solid var(--line)}section:first-of-type{bo
   <h1 id="dT"></h1>
   <div class="sum" id="dS"></div>
   <canvas id="chart"></canvas>
-  <p class="dim">Gelb: Leistung. Rot: Puls.</p>
+  <p class="dim" id="chartL">Gelb: Leistung. Rot: Puls.</p>
   <p id="dF"></p>
   <div class="row"><button class="main grow" id="tcx">TCX-Datei speichern</button><button class="grow" id="back">Zur Startseite</button></div>
   <p class="dim" style="margin-top:12px">Die TCX-Datei kannst du in Garmin Connect im Browser importieren. Zeichnest du parallel auf der Uhr auf, lass den Import weg, sonst zählt die Einheit doppelt.</p>
@@ -224,7 +225,7 @@ function checkBt(){
   if(navigator.bluetooth)return;
   $('warn').hidden=false;
   const ios=/iPad|iPhone/.test(navigator.userAgent)||/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1;
-  $('warn').textContent=ios?'Safari und Chrome können auf iPad und iPhone kein Bluetooth. Öffne diese Adresse in der kostenlosen App Bluefy. Der Probelauf funktioniert trotzdem.':isSecureContext?'Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Der Probelauf funktioniert trotzdem.':'Hier ist Bluetooth gesperrt, weil die App nicht über https geöffnet ist. Lege die Datei auf eine https-Adresse und öffne sie in Chrome. Der Probelauf funktioniert trotzdem.'}
+  $('warn').textContent=ios?'Safari und Chrome können auf iPad und iPhone kein Bluetooth. Öffne diese Adresse in der kostenlosen App Bluefy. Starten geht hier auch, nur ohne Werte von Rad und Uhr.':isSecureContext?'Dieser Browser kann kein Web-Bluetooth. Öffne die App in Chrome auf Android. Starten geht hier auch, nur ohne Werte von Rad und Uhr.':'Hier ist Bluetooth gesperrt, weil die App nicht über https geöffnet ist. Lege die Datei auf eine https-Adresse und öffne sie in Chrome. Starten geht hier auch, nur ohne Werte von Rad und Uhr.'}
 checkBt();
 
 /* ---------- Startseite ---------- */
@@ -269,11 +270,10 @@ function start(demo){
   const w=WK.find(x=>x.id===cfg.wk)||WK[0];let st;try{st=w.st()}catch(e){$('own').focus();checkOwn();return}
   if(cfg.vsrc==='file'&&!vurl){$('vfile').click();return}
   if(cfg.vsrc==='yt'&&!ytId(cfg.yt)&&!ytList(cfg.yt)){$('yt').focus();$('yt').value='';$('yt').placeholder='Gültigen YouTube-Link einfügen';return}
-  if(!demo&&!DEV.bike.want){$('bikeS').textContent='bitte zuerst verbinden';$('bikeS').scrollIntoView({block:'center'});return}
-  R={demo,name:w.t,test:w.id==='ftp',st,i:0,in:0,scale:1,paused:false,last:Date.now(),sm:[],t0:Date.now(),off:0,said:0,dist:0,ftp:cfg.ftp,cap:cfg.cap[w.id]||0,hot:0,cut:-999};
+  R={demo,name:w.t,test:w.id==='ftp',st,i:0,in:0,scale:1,paused:false,last:Date.now(),sm:[],t0:Date.now(),off:0,said:0,dist:0,ftp:cfg.ftp,cap:cfg.cap[w.id]||0,hot:0,cut:-999,bike:demo||!!DEV.bike.want,hr:demo||!!DEV.hr.want}; // ohne Rad zeigt die App die Ziele statt der Werte
   $('ride').classList.toggle('over',cfg.over);menu(false);const ctl=document.querySelector('.ctl');ctl.classList.toggle('six',cfg.vsrc!=='road');$('snB').hidden=cfg.vsrc==='road';$('snB').textContent=cfg.snd?'Ton aus':'Ton an';
   if(matchMedia('(pointer:coarse)').matches)try{document.documentElement.requestFullscreen?.()?.catch(()=>{})}catch{}
-  $('nums').classList.toggle('hr',!!R.cap);$('bpmL').textContent=R.cap?`Puls, höchstens ${R.cap}`:'Puls';
+  $('nums').classList.toggle('hr',!!R.cap&&R.hr);$('bpmL').textContent=R.cap&&R.hr?`Puls, höchstens ${R.cap}`:'Puls';
   $('badge').hidden=!demo;$('pause').textContent='Pause';view('ride');profile($('rprof'),st);wake();setVideo();enter();requestAnimationFrame(frame);R.iv=setInterval(tick,250);paint()}
 const target=()=>{const o=R.st[R.i];return o.p?Math.round(o.p/100*cfg.ftp*R.scale):0};
 const menu=on=>{document.querySelector('.ctl').classList.toggle('open',on);$('more').setAttribute('aria-expanded',on);$('more').textContent=on?'Zu':'Tasten'};
@@ -313,16 +313,16 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function paint(){if(!R)return;
   const v=read(),o=R.st[R.i],t=target(),tt=total(R.st),dn=R.st.slice(0,R.i).reduce((a,x)=>a+x.s,0)+R.in;
   const w=v.w==null?null:Math.round(avg([...R.sm.slice(-2).map(x=>x[1]).filter(x=>x!=null),v.w]));
-  $('watt').textContent=w??'–';$('tgt').textContent=t?`Watt, Ziel ${t}`:'Watt';
-  $('rpm').textContent=v.rpm==null?'–':Math.round(v.rpm);$('rpmT').textContent=o.c?`U/min, Ziel ${o.c}`:'U/min';
+  $('watt').textContent=w??(R.bike?'–':t||'–');$('tgt').textContent=!t?'Watt':R.bike?`Watt, Ziel ${t}`:'Watt als Ziel';
+  $('rpm').textContent=v.rpm==null?(R.bike?'–':o.c||'–'):Math.round(v.rpm);$('rpmT').textContent=!o.c?'U/min':R.bike?`U/min, Ziel ${o.c}`:'U/min als Ziel';
   $('bpm').textContent=v.hr??'–';$('kmh').textContent=v.kmh==null?'–':v.kmh.toFixed(1).replace('.',',');
   $('kmhL').textContent=v.res==null?'km/h':`km/h, St. ${v.res}`;
   $('left').textContent=R.name==='Freie Fahrt'?mmss(R.in):mmss(o.s-R.in);$('tot').textContent=mmss(R.sm.length);$('pos').style.left=dn/tt*100+'%';
   let c='',h='';
-  if(R.paused)h='Pause';else if(w==null)h='Keine Daten vom Rad. Tritt an oder prüfe die Verbindung.';
-  else if(R.cap&&v.hr>R.cap){c='high';h=`Puls ${v.hr-R.cap} über der Grenze`}
+  if(R.paused)h='Pause';else if(R.cap&&v.hr>R.cap){c='high';h=`Puls ${v.hr-R.cap} über der Grenze`}
+  else if(w==null)h=R.bike?'Keine Daten vom Rad. Tritt an oder prüfe die Verbindung.':'';
   else if(t){const d=t-w;if(w<t*.95&&full(v)){c='ok';h='Puls an der Grenze, so lassen'}else if(w<t*.95){c='low';h=`${d} W zu niedrig`}else if(w>t*1.05){c='high';h=`${-d} W zu hoch`}else{c='ok';h='Im Ziel'}}
-  if(R.cap&&v.hr==null&&!R.paused)h+=' Kein Puls von der Uhr.';
+  if(R.cap&&R.hr&&v.hr==null&&!R.paused)h+=' Kein Puls von der Uhr.';
   $('dash').className=c;$('hint').textContent=h.trim()}
 $('minus').onclick=()=>{R.scale=Math.max(.5,R.scale-.05);paint()};$('plus').onclick=()=>{R.scale=Math.min(1.5,R.scale+.05);paint()};
 $('skip').onclick=()=>{if(R.i>=R.st.length-1)$('stop').click();else{next();paint()}};
@@ -343,8 +343,8 @@ function playVideo(on){if(cfg.vsrc==='file')on?$('vid').play().catch(()=>{}):$('
 let zf=0,lt=0,lr=0,spd=0;
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function frame(ts){if(!R)return;const dt=Math.min(.1,(ts-lt)/1000||0);lt=ts;
-  const v=read(),goal=R.paused?0:cfg[ck()]?(v.kmh||0):28;spd+=(goal-spd)*Math.min(1,dt*1.5);
-  if(ts-lr>1000){lr=ts;const r=Math.min(2,Math.max(.5,spd/28));if(cfg[ck()]&&!R.paused){if(cfg.vsrc==='file'){const x=$('vid');if(spd<3)x.pause();else{x.playbackRate=r;if(x.paused)x.play().catch(()=>{})}}
+  const cpl=cfg[ck()]&&R.bike,v=read(),goal=R.paused?0:cpl?(v.kmh||0):28;spd+=(goal-spd)*Math.min(1,dt*1.5);
+  if(ts-lr>1000){lr=ts;const r=Math.min(2,Math.max(.5,spd/28));if(cpl&&!R.paused){if(cfg.vsrc==='file'){const x=$('vid');if(spd<3)x.pause();else{x.playbackRate=r;if(x.paused)x.play().catch(()=>{})}}
     if(cfg.vsrc==='yt'){const q=Math.round(r*4)/4;if(q!==R.q){R.q=q;ytCmd('setPlaybackRate',q)}}}}
   if(cfg.vsrc==='road'){if(!still)zf+=spd/3.6*dt;scene()}
   requestAnimationFrame(frame)}
@@ -384,11 +384,12 @@ function finish(){
 function keep(x){store.del('cur');if(x.sm.length<60)return;const h=[x,...store.get('hist',[])].slice(0,20);while(h.length&&!store.set('hist',h))h.pop()}
 let shown;
 function showDone(x){shown=x;view('done');
-  const w=solid(x.sm.map(s=>s[1])),gap=x.sm.length-w.length,hr=x.sm.map(s=>s[3]).filter(Boolean),rp=x.sm.map(s=>s[2]).filter(Boolean),n=np(w),IF=n/x.ftp,kj=w.reduce((a,b)=>a+b,0)/1000,km=x.sm.reduce((a,s)=>a+s[4]/3600,0);
+  const w=solid(x.sm.map(s=>s[1])),gap=x.sm.length-w.length,wv=t=>w.length?t:'–',hr=x.sm.map(s=>s[3]).filter(Boolean),rp=x.sm.map(s=>s[2]).filter(Boolean),n=np(w),IF=n/x.ftp,kj=w.reduce((a,b)=>a+b,0)/1000,km=x.sm.reduce((a,s)=>a+s[4]/3600,0);
   $('dT').textContent=x.name+(x.demo?' (Demo)':'');
-  $('dS').replaceChildren(...[[mmss(x.sm.length),'Dauer'],[Math.round(avg(w))+' W','Durchschnitt'],[Math.round(n)+' W','Normalized Power'],[Math.round(w.length/36*IF*IF),'TSS'],[hr.length?Math.round(avg(hr)):'–','Puls im Schnitt'],[hr.length?Math.max(...hr):'–','Puls maximal'],[rp.length?Math.round(avg(rp)):'–','Trittfrequenz'],[km.toFixed(1).replace('.',',')+' km','Strecke'],[Math.round(kj)+' kJ','Arbeit']].map(([a,b])=>{const d=document.createElement('div'),s=document.createElement('strong'),t=document.createElement('span');s.textContent=a;t.textContent=b;d.append(s,t);return d}));
-  $('dF').replaceChildren();if(gap>10)$('dF').append(`${mmss(gap)} ohne Daten vom Rad, bei der Leistung nicht mitgerechnet. `);const b=best(w,1200);
+  $('dS').replaceChildren(...[[mmss(x.sm.length),'Dauer'],[wv(Math.round(avg(w))+' W'),'Durchschnitt'],[wv(Math.round(n)+' W'),'Normalized Power'],[wv(Math.round(w.length/36*IF*IF)),'TSS'],[hr.length?Math.round(avg(hr)):'–','Puls im Schnitt'],[hr.length?Math.max(...hr):'–','Puls maximal'],[rp.length?Math.round(avg(rp)):'–','Trittfrequenz'],[wv(km.toFixed(1).replace('.',',')+' km'),'Strecke'],[wv(Math.round(kj)+' kJ'),'Arbeit']].filter(([a])=>a!=='–').map(([a,b])=>{const d=document.createElement('div'),s=document.createElement('strong'),t=document.createElement('span');s.textContent=a;t.textContent=b;d.append(s,t);return d}));
+  $('dF').replaceChildren();if(gap>10&&w.length)$('dF').append(`${mmss(gap)} ohne Daten vom Rad, bei der Leistung nicht mitgerechnet. `);const b=best(w,1200);
   if(x.test&&b){const f=Math.round(b*.95);$('dF').append(`Beste 20 Minuten: ${Math.round(b)} W. Geschätzte FTP: ${f} W. `);if(!x.demo){const u=document.createElement('button');u.textContent='Als FTP übernehmen';u.onclick=()=>{cfg.ftp=Math.min(600,Math.max(60,f));save();$('ftp').value=cfg.ftp;u.textContent='Übernommen';u.disabled=true};$('dF').append(u)}}
+  $('chart').hidden=$('chartL').hidden=!w.length&&!hr.length;
   const c=$('chart'),W=c.clientWidth,H=c.clientHeight,d=devicePixelRatio||1;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);
   const bins=Math.min(W,x.sm.length),mx=Math.max(...w,x.ftp)*1.1||1;
   const line=(i,top,col,lo)=>{g.strokeStyle=col;g.lineWidth=1.6;g.beginPath();let pen=false;for(let k=0;k<bins;k++){const s=x.sm.slice(Math.floor(k*x.sm.length/bins),Math.max(Math.floor((k+1)*x.sm.length/bins),Math.floor(k*x.sm.length/bins)+1)).map(q=>q[i]).filter(q=>q!=null);if(!s.length){pen=false;continue}const X=k/Math.max(1,bins-1)*W,Y=H-(avg(s)-lo)/(top-lo)*H;pen?g.lineTo(X,Y):g.moveTo(X,Y);pen=true}g.stroke()};
