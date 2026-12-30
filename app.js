@@ -80,6 +80,8 @@
     if (race && (legs(s) || s.long)) o.push(diff(d, race.d) ? `nur ${diff(d, race.d)} ${diff(d, race.d) === 1 ? 'Tag' : 'Tage'} vor dem Rennen` : 'Renntag');
     if (s.sport === 'swim' && P.closed.includes(d)) o.push('Bad geschlossen');
     else if (s.sport === 'swim' && weekAt(d)?.ph === 1 && P.warm?.days.includes(pd(d).getDay())) o.push(P.warm.txt);
+    // swimGap im Plan: Wer zwischen zwei Schwimmeinheiten einen Tag Pause braucht
+    if (P.swimGap && s.sport === 'swim') { const swim = v => v.sport === 'swim'; if (here.some(swim)) o.push('zweites Schwimmen am selben Tag'); else if ([...before, ...after].some(swim)) o.push('zwei Schwimmtage hintereinander'); }
     if (run(s) && here.some(run)) o.push('zweiter Lauf am selben Tag');
     else if (run(s) && [...before, ...after].some(run)) o.push('zwei Lauftage hintereinander');
     if (s.long && weekAt(d) && inWeek(weekAt(d)).some(v => v.long && !group.includes(v.id) && S.sessions[v.id]?.status !== 'skip')) o.push('zweiter langer Lauf in der Woche');
